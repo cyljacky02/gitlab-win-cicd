@@ -1,0 +1,384 @@
+{
+  "title": "Aigile 平台階段性回顧",
+  "baseline": "2026-12-10｜上游 alansid/aigile-oss v2.0.7 (17dd66c)；行內凍版 cyljacky02/aigile-oss v1.3.0-rc.4 (0730635)；協作分支 cyljacky02/aigile-oss-alansid",
+  "eyebrow": "AIGILE 平台  /  階段性回顧與後續方向  ·  2026-12-10",
+  "slides": [
+    {
+      "kind": "cover",
+      "chapter": "階段性報告",
+      "title": "Aigile 平台階段性回顧",
+      "subtitle": "行內測試落地、功能回流上游與後續演進方向",
+      "context": "階段性進展同步｜2026.12.10\n涵蓋測試環境 POC、企業功能整合、多工作區治理與維運自動化規劃",
+      "items": [
+        {
+          "icon": "server",
+          "title": "落地場景與 POC",
+          "body": "測試機部署、雙軌驗證與專開部對齊",
+          "accent": "blue"
+        },
+        {
+          "icon": "shield",
+          "title": "功能與底層擴充",
+          "body": "六大企業治理功能與底層穩定化回流",
+          "accent": "teal"
+        },
+        {
+          "icon": "pipeline",
+          "title": "後續演進方向",
+          "body": "React 切版、單一 DB、多工作區與 123 維運",
+          "accent": "orange"
+        }
+      ],
+      "ribbon": "已完成行內測試環境 POC 並驗證多 AI 協作閉環；下階段聚焦架構穩定、多工作區與維運自動化。",
+      "source": "資料基準：2026-12-10 GitHub 三庫現況核對與行內 POC 實測紀錄。",
+      "notes": "這份報告整理 Aigile 平台從行內測試落地、企業功能擴充到近期與上游同步後的最新進展，以及下一階段的平台與維運方向。\n\n前一次 2026-12-04 的報告聚焦於和原版 maintainer（Alan）對齊 AD／RBAC、專案治理、Codex 修正與架構重整建議；本次階段性回顧則向上同步：\n1. 三個 GitHub Repository 的最新分工與整合現況；\n2. 行內測試環境落地 POC（開發面四人多 AI 實測＋維運面看板應用＋與專案開發部對齊）；\n3. 我們補齊的企業功能與底層修正，已查核確認多數順利回流上游 v2.0.x；\n4. 後續方向涵蓋治理與擴散（雙向迭代與部門獨立工作區）、平台架構（React 重構切版與單一 DB 收斂）以及維運應用（看板追蹤與 123 客訴自動開卡）。"
+    },
+    {
+      "kind": "repo-lineage",
+      "chapter": "01｜版本與協作脈絡",
+      "title": "三庫分工明確：行內版已凍版，改由新分支回饋上游",
+      "subtitle": "自 v1.0.7 分流補齊行內功能後，多數能力已回流主線；後續先採 PR 協作，待 React 穩定再切行內版。",
+      "repos": [
+        {
+          "role": "主 Upstream Repo",
+          "name": "alansid/aigile-oss",
+          "owner": "Alan 主責",
+          "status": "v2.0.7 持續演進",
+          "accent": "blue",
+          "icon": "pipeline",
+          "points": [
+            "12/04 同步後，已整合 Private Fork 主要企業治理與 AD 功能",
+            "12/06–12/10 完成網頁 React 重寫（v2.0.0 → v2.0.7），移除舊版 UI",
+            "同步導入 Playwright E2E 與前端架構重整"
+          ]
+        },
+        {
+          "role": "行內 Private Fork",
+          "name": "cyljacky02/aigile-oss",
+          "owner": "已凍版",
+          "status": "v1.3.0-rc.4（POC 運行）",
+          "accent": "orange",
+          "icon": "shield",
+          "points": [
+            "從上游 v1.0.7 分流，集中開發 AD、RBAC、治理與 Codex 穩定化",
+            "最新版本 v1.3.0-rc.4 目前部署於行內測試環境進行 POC",
+            "12/04 同步後已先凍版，避免與上游新架構持續分岔"
+          ]
+        },
+        {
+          "role": "新協作 Fork",
+          "name": "cyljacky02/aigile-oss-alansid",
+          "owner": "我方協作",
+          "status": "Sync + PR 模式",
+          "accent": "teal",
+          "icon": "code",
+          "points": [
+            "直接 Fork 自最新上游主線，追蹤同步 upstream 更新",
+            "在主線上進行修正與延伸，以開 PR 方式回饋給上游",
+            "目前已提交 PR #2 修正 v2.0.7 的 React API 對應與快取問題"
+          ]
+        }
+      ],
+      "ribbon": "先借力上游完成 React 轉型與共用能力整合，再於架構穩定後切出長期維護的行內版本。",
+      "source": "核對基準（2026-12-10）：alansid/aigile-oss@17dd66c、cyljacky02/aigile-oss@0730635、上游 PR #2。",
+      "notes": "這頁先釐清三個 Repo 的關係，避免團隊或跨部門混淆目前跑的版本與未來開發路線：\n\n1. 主 Upstream Repo（https://github.com/alansid/aigile-oss）：由 Alan 主責，目前最新為 v2.0.7（commit 17dd66c，2026-12-10）。經查核 migrations 031–045 與 src/ 程式碼，12/04 同步討論後，我們在 Private Fork 開發的 AD、RBAC/多管理員、建案政策、自訂看板與專案範本、多工作區與准入、稽核軌跡、清除復原及 Codex 可靠性修正皆已納入主線；同時主線也已完成 React 重寫（v2.0.0–v2.0.7）並於 v2.0.3 移除舊版 Vanilla JS UI。\n2. 行內 Private Fork（https://github.com/cyljacky02/aigile-oss）：從 v1.0.7 拆出，目前最新 Release 為 v1.3.0-rc.4（main 停在 12/04 commit 0730635），現正運行於行內測試機做 POC，已先凍版不再另開功能。\n3. 新協作 Fork（https://github.com/cyljacky02/aigile-oss-alansid）：Fork 自最新 upstream，採取 sync upstream + fix / build on top + 回開 PR 模式。目前已對上游送出 PR #1（已關閉整併）與 PR #2（開啟中，修補 v2.0.7 的 12 處 React API 對應、卡片快取與私訊預覽競態並補上 E2E 測試）。"
+    },
+    {
+      "kind": "landing-poc",
+      "chapter": "02｜落地場景說明",
+      "title": "行內測試環境已落地，同步展開開發與維運雙軌 POC",
+      "subtitle": "以輕量單機方式快速啟動驗證，並同步與專案開發部對齊正式落地架構與擴大試用。",
+      "env": {
+        "tag": "行內測試環境\n部署現況",
+        "items": [
+          {"label": "執行主機", "value": "Windows Server（行內測試機）"},
+          {"label": "啟動架構", "value": "Node.js（npm start）+ SQLite"},
+          {"label": "運行版本", "value": "Private Fork 最新版 v1.3.0-rc.4"}
+        ]
+      },
+      "tracks": [
+        {
+          "icon": "code",
+          "tag": "面向 01｜開發面 POC",
+          "title": "驗證多人多 AI 協作開發流程",
+          "body": "由部門內 4 位同仁分任不同角色，以實際小功能驗證需求、開發、UX 驗測到修復的完整閉環。",
+          "benefit": "成果：已跑通「登入頁面優化」完整開發流程（詳見次頁）。",
+          "accent": "blue"
+        },
+        {
+          "icon": "check",
+          "tag": "面向 02｜維運面應用",
+          "title": "導入日常專案與維運看板追蹤",
+          "body": "維運為本部門核心業務；日常專案與維運交辦逐步引導同仁使用 Aigile，作為 Trello／Jira 看板協作。",
+          "benefit": "延伸：規劃串接 123 服務部信件，建立客訴自動開卡追蹤流。",
+          "accent": "teal"
+        }
+      ],
+      "cross_dept": {
+        "icon": "people",
+        "title": "跨部門討論與推廣｜專案開發部對齊",
+        "body": "已與專案開發部同步落地現況、討論架構與標準化並請教架構師正式落地建議；同時邀請專開部同仁申請平台、以小型專案試用並回饋體驗，由我方持續推廣追蹤。",
+        "accent": "orange"
+      },
+      "ribbon": "先以低門檻測試環境驗證真實工作流，同步蒐集架構師建議與專開部實測回饋。",
+      "source": "來源：行內測試環境部署現況與專案開發部跨部門討論紀錄。",
+      "notes": "說明目前落地環境與驗證範圍：\n- 環境規格：部署於行內測試環境的一台 Windows Server，直接使用 Node.js（npm start）搭配內建 SQLite 完成輕量級 POC 部署，跑的是我們 Private Fork 最新凍版釋出（v1.3.0-rc.4）。\n- 部門內 POC 分成兩個面向：\n  1. 開發面：找部門內 4 位同仁扮演不同角色，搭配各自 AI 跑完一個小功能開發閉環（下一頁細講並展示截圖）。\n  2. 維運面：因為維運是我們部門的主要職責，開始引導同仁在日常專案追蹤上把 Aigile 當作 Trello / Jira 看板使用。\n- 跨部門交流：已找專案開發部同步目前落地進度，討論系統架構與標準化規範，向架構師請教後續正式落地的建議；也請專案開發部的同仁申請帳號、拿小專案實際試用並回饋意見，後續會持續推廣與追蹤使用狀況。"
+    },
+    {
+      "kind": "dev-poc-flow",
+      "chapter": "02｜開發面實測與展示",
+      "title": "四人分角搭配多 AI 跑通小功能開發與自動驗測閉環",
+      "subtitle": "以「登入頁面優化」實測：UX Agent 主動抓出行動端異常並呼叫 PG Agent 修復，完成整張 TASK。",
+      "steps": [
+        {
+          "num": "01",
+          "title": "4 位同仁分任角色協作",
+          "body": "部門內 4 人擔任不同角色，各帶 AI 體驗多人多 AI 分工開發。",
+          "accent": "blue"
+        },
+        {
+          "num": "02",
+          "title": "完成登入頁優化初版",
+          "body": "依平台流程拆卡協作，順利走完小功能開發實作。",
+          "accent": "blue"
+        },
+        {
+          "num": "03",
+          "title": "UX Agent 主動驗測抓錯",
+          "body": "開發完交由 UX Agent 驗測，主動發現行動端 UI 提示異常。",
+          "accent": "orange"
+        },
+        {
+          "num": "04",
+          "title": "呼叫 PG Agent 修復結案",
+          "body": "UX Agent 主動呼叫 PG Agent 修復並複驗，完成登入頁面優化任務。",
+          "accent": "teal"
+        }
+      ],
+      "placeholders": [
+        {
+          "title": "預留展示區 01｜登入頁面優化成果畫面",
+          "hint": "請放入實際完成的功能截圖／照片（可顯示桌面版與行動端優化對照）"
+        },
+        {
+          "title": "預留展示區 02｜UX Agent 驗測與呼叫 PG Agent 紀錄",
+          "hint": "請放入 Aigile 卡片或對話紀錄截圖（呈現發現行動端異常與派工修復過程）"
+        }
+      ],
+      "ribbon": "實測驗證 AI 不只輔助寫碼，也能在跨角色驗測與主動派工修復中發揮協作價值。",
+      "source": "來源：部門內 4 人多 AI 開發面 POC 實測紀錄（登入頁面優化 TASK）；右側預留實機截圖。",
+      "notes": "這頁專門用來展示開發面 POC 的實際成果，右側兩個虛線框皆為原生可編輯預留區，簡報前可直接貼入實際截圖或照片：\n- 實驗設計：邀請部門內 4 位同仁擔任不同角色，嘗試在 Aigile 上以「登入頁面優化」這個小任務，體驗多人多 AI 協作開發流程。\n- 亮點過程：功能開發完成後，交給 UX Agent 進行驗測；驗測過程中 UX Agent 主動發現行動端（Mobile）的 UI 提示異常，並主動呼叫 PG Agent 進行修復，最後順利完成這張登入頁面優化 TASK。\n- 講解時可搭配右側放置的成品畫面截圖與平台協作對話截圖，讓聽眾直觀感受到多 AI 角色自動交接的效果。"
+    },
+    {
+      "kind": "feature-grid",
+      "chapter": "03｜功能擴充：功能面",
+      "title": "補齊六大企業導入功能，多數已整合回主 Upstream Repo",
+      "subtitle": "上週與 Alan 討論行內導入需求後，Private Fork 新增的核心治理能力已由上游納入 v2.0.x 主線。",
+      "items": [
+        {
+          "icon": "people",
+          "badge": "已回流主線",
+          "title": "01｜串接企業 AD",
+          "body": "支援公司帳號登入、敏感操作 10 分鐘再驗證，以及確認停用後撤銷存取。",
+          "accent": "blue"
+        },
+        {
+          "icon": "shield",
+          "badge": "已回流主線",
+          "title": "02｜RBAC 與多管理員",
+          "body": "平台／工作區／專案分層授權，支援多位管理員任免與唯讀權限限制。",
+          "accent": "blue"
+        },
+        {
+          "icon": "check",
+          "badge": "已回流主線",
+          "title": "03｜三種建案方式",
+          "body": "可切換全面開放、申請核准或僅管理員建案，搭配審核收件匣集中放行。",
+          "accent": "teal"
+        },
+        {
+          "icon": "code",
+          "badge": "已回流主線",
+          "title": "04｜自訂看板與範本",
+          "body": "各專案自訂狀態欄名稱、顏色與排序，並提供專案範本統一預設結構。",
+          "accent": "teal"
+        },
+        {
+          "icon": "server",
+          "badge": "已回流主線",
+          "title": "05｜多工作區機制",
+          "body": "支援多工作區隔離、工作區成員名冊與准入控管，為部門分治打底。",
+          "accent": "orange"
+        },
+        {
+          "icon": "restore",
+          "badge": "已回流主線",
+          "title": "06｜稽核軌跡與復原期",
+          "body": "補齊管理與刪除異動稽核紀錄；專案與聊天刪除具復原視窗避免誤刪。",
+          "accent": "orange"
+        }
+      ],
+      "ribbon": "已查核上游主線（v2.0.7 / migrations 031–045）：上述六大核心功能均已成功整合回主 Repo。",
+      "source": "核對來源：alansid/aigile-oss migrations/031–045、src/directory-*、src/approvals.js、src/recovery.js。",
+      "notes": "這頁回應「功能加了哪些（功能面）」並向主管確認回流查核結果：\n我們在行內落地過程中，針對企業治理需求陸續補齊了六大面向的功能：\n1. 串接 AD（上游已有 migrations/041_directory_identities.sql、035_device_reauth.sql、src/directory-auth.js / config / ldaps）\n2. RBAC 與多管理員（上游已有 migrations/032_members_access.sql、v2.0.2/v2.0.7 多位管理員支援）\n3. 不同建專案方式（上游已有 migrations/039_project_creation_requests.sql、src/approvals.js、src/project-approval-rules.js）\n4. 自訂看板與範本（上游已有 migrations/031_project_statuses.sql、033_access_defaults_and_templates.sql、src/project-board.js、src/project-templates.js）\n5. 多工作區（上游已有 migrations/043–044 workspace attachments/admission、src/workspace-*.js、web 工作區管理頁）\n6. 更多稽核軌跡與可復原刪除（上游已有 migrations/034_audit_log.sql、036–038、045 recovery/purge、web admin-audit-system）\n\n結論：上週與 Alan 討論後，Private Fork 的主要功能確實皆已整合進主 upstream repo！"
+    },
+    {
+      "kind": "lanes",
+      "chapter": "03｜功能擴充：底層面",
+      "title": "底層同步強化 AI 派工可靠性、資料保護與新版 API 對應",
+      "subtitle": "針對現場痛點修正底層協作與維運機制，並透過新協作分支持續協助穩固上游 React 新版。",
+      "items": [
+        {
+          "icon": "pipeline",
+          "title": "Codex 派工與診斷",
+          "body": "修正大量通知漏派工、斷線重送與重連卡頓；Doctor 清楚拆分連線、視窗與接工狀態。",
+          "benefit": "現況：相關修正與可靠性報告已回流主線（docs/codex-reliability-report.md）。",
+          "accent": "blue"
+        },
+        {
+          "icon": "shield",
+          "title": "還原與目錄防護",
+          "body": "強化備份還原寫入保護、文件儲存一致性，以及 LDAPS／StartTLS、企業 DNS 診斷工具。",
+          "benefit": "現況：restore-write-guard、restore-doc-storage 與 ad:check 診斷機制已納入上游。",
+          "accent": "teal"
+        },
+        {
+          "icon": "code",
+          "title": "React API 修補",
+          "body": "針對上游 v2.0.x React 重寫後的前後端介面落差，透過新分支逐項驗證並送出修正 PR。",
+          "benefit": "現況：上游 PR #2（開啟中）涵蓋 12 處 API 呼叫修正、卡片快取與私訊預覽競態及 E2E 測試。",
+          "accent": "orange"
+        }
+      ],
+      "ribbon": "底層投資從「自行補洞」升級為「上游共建」，確保未來切出行內版時具備穩定地基。",
+      "source": "核對來源：alansid/aigile-oss src/restore-*.js、docs/codex-*、PR #2；cyljacky02/aigile-oss PR #209／#203／#169。",
+      "notes": "這頁補充「底層加了哪些」：\n1. Codex CLI 派工與診斷：修正先前導入時遇到的知會遮擋漏派工、斷線重複執行、重連多餘核准提示，以及 Doctor 假在線誤判；相關修正與實測報告已進入上游。\n2. 還原保護與企業目錄連線：補強 PostgreSQL／SQLite 備份還原的寫入鎖定與文件一致性（src/restore-write-guard.js、src/restore-doc-storage.js），並提供 LDAPS／DNS 連線與 ad:check 診斷指令。\n3. 新版 React API 契約驗證：上游剛從 Vanilla JS 全面改寫為 React（v2.0.0–v2.0.7），我們透過新協作分支 cyljacky02/aigile-oss-alansid 即時協助驗測，已提 PR #2 修補 12 處呼叫路由／欄位不符、卡片局部快取覆蓋與私訊合併列競態，並補上 12 個 Playwright E2E 測試案例。"
+    },
+    {
+      "kind": "platform-vision",
+      "chapter": "04｜後續方向：治理與擴散",
+      "title": "切版後建立雙向迭代，邁向「一部門一工作區」自治",
+      "subtitle": "兼顧行內需求響應與上游演進吸收，並透過工作區管理員分權支撐跨部門擴大導入。",
+      "cycle": {
+        "tag": "切版後的行內維護模式",
+        "accent": "blue",
+        "items": [
+          {"icon": "people", "title": "承接行內需求", "body": "快速開發同仁提出的新功能與修復現場 Bug。"},
+          {"icon": "restore", "title": "吸納上游新功能", "body": "持續追蹤 Alan 主 Repo 演進，按需合入有價值的新能力。"},
+          {"icon": "pipeline", "title": "共通修正回饋", "body": "可共用的修正仍可回開 PR 給上游，減少長期分岔差異。"}
+        ]
+      },
+      "workspaces": {
+        "tag": "跨部門落地藍圖｜獨立工作區分權",
+        "accent": "teal",
+        "platform": "行內 Aigile 平台（單一平台維運・共用 AD 驗證與稽核底座）",
+        "depts": [
+          {"name": "本部門（維運）工作區", "admin": "工作區管理員", "scope": "日常看板・123 客訴\n成員與權限管理", "accent": "teal"},
+          {"name": "專案開發部工作區", "admin": "工作區管理員", "scope": "開發專案・AI 協作\n成員與權限管理", "accent": "blue"},
+          {"name": "其他業務／技術部門", "admin": "工作區管理員", "scope": "各部門專案・資料隔離\n自主維運管理", "accent": "orange"}
+        ]
+      },
+      "ribbon": "平台集中維護底層，各部門由工作區管理員自治專案、人員與權限，擴大導入更具彈性。",
+      "source": "來源：行內平台後續演進規劃；多工作區與權限隔離能力已於上游主線具備基礎。",
+      "notes": "這頁說明切出行內版之後的運作模式與組織擴散藍圖：\n- 維護運作模式（左）：切出行內版後，由我們團隊負責後續開發與維護——包含回應同仁的新功能需求、修補行內 Bug，同時也會持續關注 Alan 主 Repo 的新功能並評估引入，形成良性雙向迭代。\n- 多工作區落地發展（右）：隨著更多部門加入，未來規劃發展成「每個部門一個獨立工作區」，並指派對應的「工作區管理員」，由各部門自行管理所屬專案、成員名單與存取權限，資料與看板彼此隔離，平台維運團隊則專注共用底座與 AD／安全維護。"
+    },
+    {
+      "kind": "platform-arch",
+      "chapter": "04｜後續方向：平台架構",
+      "title": "導入 React 架構重構並收斂單一 DB，降低長期維護成本",
+      "subtitle": "隨平台功能大幅成長，已與 Alan 共識升級技術架構，並規劃於轉型穩固後切出行內版。",
+      "left": {
+        "icon": "code",
+        "tag": "上游主導｜前端與架構重構",
+        "title": "原生 Vanilla JS 轉型 React 生態系",
+        "accent": "blue",
+        "bullets": [
+          {"head": "原本痛點", "body": "原生 JS 單檔膨脹（曾近 2 萬行），功能一多即與路由、快取、彈窗互相牽動。"},
+          {"head": "重構進展", "body": "由 Alan 主導轉向 React 19、React Router、Radix UI、TanStack Query 與 Playwright E2E，同步整理專案架構。"},
+          {"head": "當前狀態", "body": "上游 v2.0.x 已上線 React 新版並持續收斂細節中，我方以 PR 協助驗證穩定性。"}
+        ]
+      },
+      "right": {
+        "icon": "server",
+        "tag": "行內策略｜DB 收斂與切版時機",
+        "title": "選定單一 DB 後切出行內維護版",
+        "accent": "teal",
+        "bullets": [
+          {"head": "多 DB 負擔", "body": "上游同時維護 SQLite、PostgreSQL、Cloudflare D1，每次改動都須跨方言測試與驗證遷移。"},
+          {"head": "DB 收斂原則", "body": "待行內正式 DB 選型拍板後，行內版將移除其他 DB 相容層，專注單一引擎維運。"},
+          {"head": "行內切版時機", "body": "等 Alan 的 React 轉型與架構重構趨於穩定，再切出一版行內專用版接手長期維護。"}
+        ]
+      },
+      "ribbon": "讓上游先完成前端大改版，行內版再接手收斂 DB 與客製功能，投入效益最高。",
+      "source": "核對來源：alansid/aigile-oss package.json（v2.0.7）、docs/presentations/aigile-oss-adoption 維護分析。",
+      "notes": "這頁說明平台技術面為什麼現在暫不急著切行內版，以及接下來的兩個關鍵架構決策：\n1. 前端與專案架構重構：我們先前提出平台功能越來越多，原生 Vanilla JS 維護困難；與 Alan 討論後，Alan 已主導轉往 React 框架並進行專案架構重構（目前已發布 v2.0.0–v2.0.7，實際採用了 React 19、React Router、Radix UI、TanStack Query 與 Playwright E2E，並移除舊版前端）。目前仍在快速收斂與除錯階段。\n2. DB 收斂與切版策略：上游為了開源通用性同時支援 SQLite、PostgreSQL 與 Cloudflare D1，但對行內來說維護多套 DB 相容性負擔太重。等行內正式環境確認 DB 選型後，我們切出的行內版會果斷砍掉其他 DB 支援；時機點則定在 Alan 這邊 React 轉型差不多完成並穩定之後，再切出一版行內版由我們主導後續開發與維護。"
+    },
+    {
+      "kind": "ops-automation",
+      "chapter": "04｜後續方向：維運應用",
+      "title": "本部聚焦維運應用：日常看板管理並嘗試 123 客訴自動開卡",
+      "subtitle": "日常專案沿用 Trello／Jira 式看板追蹤，並規劃串接 123 服務部信件自動化分案與通知。",
+      "daily": {
+        "icon": "check",
+        "title": "日常維運看板化（類 Trello／Jira）",
+        "body": "本部門以維運作業為主軸；日常維運事項與專案追蹤逐步納入 Aigile 看板管理，讓交辦狀態、負責人與處理歷程集中可視。"
+      },
+      "flow_title": "規劃導入場景｜123 服務部客訴／問題信件自動化處理流程",
+      "steps": [
+        {"num": "01", "title": "123 服務部來信", "body": "接收客訴或問題通報信件進線", "accent": "blue"},
+        {"num": "02", "title": "自動解析開卡", "body": "自動擷取重點並建立看板卡片", "accent": "blue"},
+        {"num": "03", "title": "案件自動分類", "body": "依系統別與問題類型自動歸類", "accent": "teal"},
+        {"num": "04", "title": "通知系統負責人", "body": "自動指派並通知系統負責同仁", "accent": "orange"},
+        {"num": "05", "title": "追蹤至結案", "body": "看板追蹤進度並留存處理紀錄", "accent": "teal"}
+      ],
+      "callout": {
+        "icon": "flag",
+        "title": "預期維運改善價值",
+        "body": "降低人工轉信建單與漏看風險，縮短客訴分派反應時間，讓每一筆 123 案件從進線、承辦到結案皆可追蹤查核。",
+        "accent": "teal"
+      },
+      "ribbon": "把 Aigile 從「AI 開發輔助工具」延伸為「部門維運作業中樞」，創造直接日常效益。",
+      "source": "來源：本部門維運面應用規劃（123 服務部信件整合為嘗試導入中的規劃方向）。",
+      "notes": "這頁聚焦本部門未來最核心的應用價值——維運面：\n1. 日常看板：我們部門負責的主要是維運工作，因此日常專案追蹤與任務分工，會引導同仁將 Aigile 當作 Trello 或 Jira 看板使用。\n2. 123 服務部客訴／問題信件自動化（嘗試導入中）：目前正在評估與嘗試串接從 123 服務部寄來的客訴／問題信件，串起五個自動化環節——收信 → 自動開卡 → 案件分類 → 通知對應系統負責人 → 看板追蹤結案，藉此改善部門內日常維運作業效率與案件追蹤完整度。"
+    },
+    {
+      "kind": "roadmap",
+      "chapter": "05｜階段總結與下一步",
+      "title": "四階段演進路徑：從測試機 POC 邁向部門自治維運平台",
+      "subtitle": "現階段已完成核心功能驗證與上游整合，接下來依序推進架構穩定、行內切版與維運落地。",
+      "milestones": [
+        {
+          "num": "01",
+          "stage": "已完成",
+          "title": "測試落地與回流",
+          "body": "測試機輕量部署 POC、4 人多 AI 跑通登入頁優化、六大企業功能回流主線。",
+          "accent": "teal"
+        },
+        {
+          "num": "02",
+          "stage": "進行中",
+          "title": "跨部門試用與協作",
+          "body": "專開部架構對齊與小專案試用推廣；新分支持續驗測上游 React 版並開 PR 修正。",
+          "accent": "blue"
+        },
+        {
+          "num": "03",
+          "stage": "近期規劃",
+          "title": "DB 定案與行內切版",
+          "body": "確認行內單一 DB 選型、待 React 穩定後切出行內版，建立雙向迭代維護節奏。",
+          "accent": "orange"
+        },
+        {
+          "num": "04",
+          "stage": "中長期願景",
+          "title": "多工作區與維運",
+          "body": "推展「一部門一工作區」自治管理，並落地 123 客訴信件自動開卡與追蹤機制。",
+          "accent": "teal"
+        }
+      ],
+      "ribbon": "治理能力已回流主線、協作模式已驗證；下一步聚焦 React 穩定切版、專開部推廣與 123 維運導入。",
+      "source": "來源：2026-12-10 階段性盤點整理；第 03–04 階段時程依架構評估與上游進度滾動確認。",
+      "notes": "最後用四階段路徑作收尾，呼應整體導入脈絡：\n- 01 已完成：行內測試機（Windows Server + Node.js + SQLite）已部署 Private Fork v1.3.0-rc.4，完成 4 人多 AI 開發與 UX/PG 自動驗測修復閉環，且 AD／RBAC／建案／自訂看板／多工作區／稽核復原等主要功能皆已回流上游主線。\n- 02 進行中：持續追蹤專案開發部的架構建議與小專案試用回饋，並透過新協作分支以 PR 模式協助穩固上游 React 新架構。\n- 03 近期規劃：確定行內正式 DB 選型以裁減多 DB 負擔，待 Alan 端 React 轉型趨穩後切出行內版，建立承接需求與吸納上游的雙向迭代維護機制。\n- 04 中長期願景：建構一部門一工作區的分權自治運作，並將 123 客訴／問題信件自動開卡、分類與通知系統負責人落實到部門日常維運中。"
+    }
+  ]
+}
