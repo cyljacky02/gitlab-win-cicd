@@ -1,0 +1,65 @@
+# Create once in Azure Pipelines using Existing Azure Pipelines YAML file.
+# Run pipeline with the exact Environment and VM resource names from Pipelines > Environments.
+# Each run leaves one small text file for inspection on the selected VM.
+trigger: none
+pr: none
+
+parameters:
+  - name: environmentName
+    displayName: Environment name
+    type: string
+  - name: vmName
+    displayName: VM resource name
+    type: string
+  - name: targetDirectory
+    displayName: 'Local smoke test directory on D:'
+    type: string
+    default: 'D:\AzAgentSmoke'
+
+jobs:
+  - deployment: AzAgentSmoke
+    timeoutInMinutes: 5
+    environment:
+      name: ${{ parameters.environmentName }}
+      resourceName: ${{ parameters.vmName }}
+      resourceType: virtualMachine
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+            - download: none
+            - checkout: none
+            - task: PowerShell@2
+              displayName: Check Windows identity and verify file contents
+              env:
+                SMOKE_DIRECTORY: ${{ parameters.targetDirectory }}
+              inputs:
+                targetType: inline
+                pwsh: false
+                script: |
+                  $ErrorActionPreference = 'Stop'
+                  $machine = hostname.exe
+                  if ($LASTEXITCODE -ne 0) { throw 'hostname failed' }
+                  $identity = whoami.exe
+                  if ($LASTEXITCODE -ne 0) { throw 'whoami failed' }
+                  $report = @(
+                    "Host=$machine"
+                    "Account=$identity"
+                    "Agent=$env:AGENT_NAME"
+                    "PowerShell=$($PSVersionTable.PSVersion)"
+                    "Run=$env:BUILD_BUILDID"
+                    "UTC=$([DateTime]::UtcNow.ToString('o'))"
+                  ) -join "`r`n"
+                  Write-Host $report
+                  if ($env:SMOKE_DIRECTORY -notmatch '^D:\\') {
+                    throw 'Specify an absolute path on drive D:.'
+                  }
+                  $directory = [IO.Directory]::CreateDirectory($env:SMOKE_DIRECTORY)
+                  $file = Join-Path $directory.FullName "smoke-$env:BUILD_BUILDID-$([guid]::NewGuid()).txt"
+                  Write-Host "Writing $file"
+                  $bytes = [Text.Encoding]::UTF8.GetBytes($report)
+                  $stream = [IO.File]::Open($file, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write)
+                  try { $stream.Write($bytes, 0, $bytes.Length) }
+                  finally { $stream.Dispose() }
+                  if ([IO.File]::ReadAllText($file) -cne $report) { throw 'File content mismatch' }
+                  Write-Host "SMOKE PASS - verified $file"
