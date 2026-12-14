@@ -1,5 +1,7 @@
 # GitLab → ADO Server → VM：原始碼 ZIP 交付
 
+對於新裝或空白環境，從[從零設定 GitLab → Azure DevOps Server 自動取碼](../../docs/runbooks/gitlab-ado-from-scratch.md)開始，先驗證私有 repo 的手動取碼，再驗證 push 自動觸發。
+
 **目前 POC：GitLab `Cathaysec.Com.Smt.Rayin`／`poc/cicd` 提供來源與 push 事件；VM1 ADO Agent 取碼、封裝原始碼 ZIP 並存版；VM2 接收 ZIP 本身。不編譯、不解壓、不啟停服務，不需要 GitLab Runner／CI artifacts。**
 
 - **[操作指南：先手動 ZIP 交付，再設定 authenticated webhook](../../docs/runbooks/gitlab-ado-file-delivery.md)**：沿用 ADO `Deployment`／原 repo／**`poc/webook-smoke`（現場拼字沒有 h）**；VM2 為 Environment `test-deploy-agent` 的 VM resource `SECSVR4-80`，本次目錄 `D:\TestCICD`。使用者已確認 GitLab 有 Custom headers／Custom webhook template。
