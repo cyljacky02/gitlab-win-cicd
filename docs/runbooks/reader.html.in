@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GitLab × Azure DevOps 操作手冊</title>
+<style>
+:root{--ink:#172c40;--muted:#526779;--rule:#dce4ea;--accent:#006866;--wash:#e0f3f0;--bar:64px;--size:17px;--radius:7px;--gap:clamp(26px,3.6vw,62px)}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);font:15px/1.65 'Segoe UI','Microsoft JhengHei',system-ui,sans-serif}a{color:var(--accent);text-underline-offset:3px}button,input{font:inherit;color:inherit}button{background:white;border:1px solid var(--rule);border-radius:var(--radius);cursor:pointer;padding:6px 12px}button:hover,nav a:hover,aside a:hover,#results a:hover{background:var(--wash);color:var(--accent)}:focus-visible{outline:3px solid #098983;outline-offset:2px}header{position:sticky;top:0;background:white;border-bottom:1px solid var(--rule);z-index:3}.top,.layout{max-width:1540px;margin:auto;display:flex;align-items:center;padding:0 30px;gap:14px}.top{height:var(--bar)}.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px;color:var(--ink);text-decoration:none;margin-right:auto}.brand svg{color:var(--accent)}.brand span{font-size:15px;border-left:1px solid var(--rule);padding-left:14px;color:var(--muted)}.search{display:flex;align-items:center;gap:10px;min-width:260px;background:#f6f8fa;color:var(--muted)}kbd{margin-left:auto;font:13px Consolas,monospace;border:1px solid var(--rule);background:white;padding:2px 6px;border-radius:4px}.layout{display:grid;grid-template-columns:235px minmax(0,1fr) 208px;gap:var(--gap);align-items:start}nav,aside{position:sticky;top:var(--bar);height:calc(100vh - var(--bar));overflow:auto;padding:32px 0}nav{border-right:1px solid var(--rule);padding-right:16px}nav h2,aside h2{font-size:14px;color:var(--muted);margin:28px 0 9px 10px}nav h2:first-child,aside h2{margin-top:0}nav a,aside a,#results a{display:block;text-decoration:none;color:var(--ink);padding:9px 10px;border-radius:var(--radius)}nav a[aria-current]{background:var(--wash);color:var(--accent);font-weight:700}aside a{font-size:14px;color:var(--muted);border-left:2px solid var(--rule);border-radius:0;padding:6px 12px}aside a[aria-current]{color:var(--accent);border-color:var(--accent);font-weight:600}aside button{margin:22px 0 0 10px;font-size:14px}
+main{min-width:0;padding:34px 0 50vh}article{font-size:var(--size);line-height:1.9;overflow-wrap:anywhere;margin:auto;max-width:850px}article>*{scroll-margin-top:calc(var(--bar) + 20px)}.crumb{font-size:14px;font-weight:600;color:var(--accent)}h1,h2,h3,h4{line-height:1.45;text-wrap:balance}h1{font-size:1.95em;margin:14px 0 18px;letter-spacing:-.025em}article h2{border-top:1px solid var(--rule);margin:36px 0 18px;padding-top:25px;font-size:1.4em}article h3{margin:30px 0 12px;font-size:1.15em}p{margin:14px 0}ol,ul{padding-left:1.5em}li{padding-left:4px;margin:10px 0}li::marker{font-weight:700;color:var(--accent)}.task{list-style:none;position:relative}.task input{accent-color:var(--accent);position:absolute;left:-1.6em;top:.32em;width:18px;height:18px;cursor:pointer}.task:has(input:checked){color:var(--muted);background:#f3faf9}blockquote{margin:20px 0;border-left:3px solid var(--accent);padding:4px 20px;background:#f3faf9}.table{overflow:auto;border:1px solid var(--rule);border-radius:var(--radius);margin:22px 0}table{width:100%;border-collapse:collapse;font-size:.9em;line-height:1.65;text-align:left}td,th{padding:11px 14px;min-width:7em;overflow-wrap:break-word}th{background:#f1f5f7}td{border-top:1px solid var(--rule)}tr:hover td{background:#f7fbfb}code{font:.9em/1.6 Consolas,'Microsoft JhengHei',monospace;background:#eef3f6;color:#244964;padding:.14em .3em;border-radius:4px}pre{overflow:auto;margin:0;padding:16px 20px;background:#142838;border-radius:0 0 var(--radius) var(--radius);line-height:1.55}pre code{font-size:15px;color:#eff8ff;background:none;padding:0}.codebar{display:flex;align-items:center;justify-content:space-between;background:#20394c;color:#deebf5;border-radius:var(--radius) var(--radius) 0 0;padding:6px 14px;margin-top:20px;font:14px Consolas,monospace}.codebar button{background:transparent;color:white;border-color:#628093;font:14px system-ui;padding:4px 12px}.codebar button:hover{background:#395870}
+dialog{width:min(660px,94vw);margin:9vh auto;border:none;padding:18px;border-radius:12px;color:var(--ink)}dialog::backdrop{background:#112f4370}dialog form{display:flex;gap:10px}#query{min-width:0;flex:1;padding:10px;border:1px solid var(--rule);border-radius:6px}#results{max-height:60vh;overflow:auto}#results a{border-top:1px solid var(--rule)}#results small{color:var(--muted);display:block;overflow-wrap:anywhere}#count{color:var(--muted);font-size:14px}#menu,#chapters{display:none}hr{border:0;border-top:1px solid var(--rule)}
+@media(max-width:1140px){.layout{grid-template-columns:225px minmax(0,1fr)}aside{display:none}#chapters{display:block}.brand span{display:none}}
+@media(max-width:850px){.top,.layout{padding:0 16px;gap:8px}.layout{display:block}nav{display:none}#menu{display:block}.search{min-width:0}.search kbd,.brand b{display:none}main{padding-top:22px}h1{font-size:1.6em}.top button{font-size:14px;padding:8px}.brand span{display:block;border:none;padding:0}.brand svg{display:none}}
+@media(max-width:440px){.brand span{font-size:14px}.search svg{display:none}.top{gap:6px;padding:0 10px}.top button{padding:8px 6px}}
+@media print{header,nav,aside,.codebar button,.crumb,dialog{display:none!important}.layout{display:block;padding:0}main{padding:0}article{font-size:11pt;max-width:none}pre{white-space:pre-wrap}pre code,.codebar{color:black}pre,.table{overflow:visible}table{font-size:9pt;table-layout:fixed}td,th{padding:4px;min-width:0;overflow-wrap:anywhere}h2,h3{break-after:avoid}tr{break-inside:avoid}}
+</style></head><body>
+<header><div class="top">
+<button id="menu">指南</button>
+<a class="brand" href="#ado-manual-vm-delivery"><svg width="30" height="30" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.3" aria-hidden="true"><path d="M5 4v15a7 7 0 0 0 7 7h12M5 13h11a7 7 0 0 0 7-7"/><circle cx="5" cy="5" r="3" fill="white"/><circle cx="23" cy="5" r="3" fill="white"/><circle cx="26" cy="26" r="3" fill="white"/></svg><b>GitLab × Azure DevOps</b><span>操作手冊</span></a>
+<button class="search"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M13 13l5 5"/></svg>搜尋手冊 <kbd>/</kbd></button>
+<button id="chapters">章節</button><button id="font" aria-label="切換內文字級" title="切換內文字級">字級 ＋</button>
+</div></header>
+<div class="layout"><nav aria-label="全部操作指南"><!--NAV--></nav>
+<main><noscript>請啟用瀏覽器 JavaScript 以閱讀操作手冊。</noscript><!--PAGES--></main>
+<aside><h2>本篇章節</h2><div id="toc"></div><button onclick="window.print()">列印本篇</button></aside></div>
+<dialog aria-label="搜尋與導覽"><form method="dialog"><input type="search" id="query" aria-label="搜尋手冊" placeholder="搜尋指令、錯誤訊息、主機設定…"><button>關閉</button></form><p id="count" role="status"></p><div id="results"></div></dialog>
+<script>
+const $=s=>document.querySelector(s), all=s=>Array.from(document.querySelectorAll(s));
+const pages=all('article'), dialog=$('dialog'), query=$('#query'), results=$('#results');
+const index=[];
+for(const page of pages){
+  let section;
+  for(const block of page.children){
+    if(/^H[1-6]$/.test(block.tagName)){
+      section={id:block.id||page.id,title:page.dataset.title,heading:block.textContent,text:''};
+      index.push(section);
+    }else if(section) section.text+=' '+block.textContent.replace(/\s+/g,' ');
+  }
+}
+function link(id,text){const a=document.createElement('a');a.href='#'+id;a.textContent=text;return a}
+let headings=[];
+function track(){
+  const current=headings.filter(h=>h.getBoundingClientRect().top<130).pop();
+  all('#toc a').forEach((a,i)=>a.toggleAttribute('aria-current',headings[i]===current));
+}
+function show(){
+  const target=document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  const page=target?.closest('article')||pages[0];
+  pages.forEach(p=>p.hidden=p!==page);
+  document.title=page.dataset.title+' ｜ GitLab × Azure DevOps 操作手冊';
+  all('nav a').forEach(a=>a.toggleAttribute('aria-current',a.hash==='#'+page.id));
+  headings=Array.from(page.querySelectorAll('h2'));
+  $('#toc').replaceChildren(...headings.map(h=>link(h.id,h.textContent)));
+  if(target&&page.contains(target)&&target!==page)target.scrollIntoView();else window.scrollTo(0,0);
+  track();
+}
+window.addEventListener('hashchange',show);window.addEventListener('scroll',track,{passive:true});
+function search(){
+  const term=query.value.trim().toLowerCase();results.replaceChildren();
+  if(!term){$('#count').textContent='搜尋全部 '+pages.length+' 篇指南';return}
+  for(const item of index){
+    const pos=item.text.toLowerCase().indexOf(term);
+    if(pos<0&&!item.heading.toLowerCase().includes(term))continue;
+    const a=link(item.id,item.heading), detail=document.createElement('small');
+    detail.textContent=item.title+(pos<0?'':' · …'+item.text.slice(Math.max(0,pos-22),pos+55)+'…');
+    a.append(detail);results.append(a);
+  }
+  $('#count').textContent=results.childElementCount?'找到 '+results.childElementCount+' 個章節':'找不到相符章節，請縮短關鍵字。';
+}
+function openDialog(selector,title){
+  query.hidden=!!selector;query.value='';results.replaceChildren();
+  if(selector){$('#count').textContent=title;results.append(...all(selector).map(a=>a.cloneNode(true)))}else search();
+  dialog.showModal();results.scrollTop=0;if(!selector)query.focus();
+}
+$('#menu').onclick=()=>openDialog('nav a','全部指南');$('#chapters').onclick=()=>openDialog('#toc a','本篇章節');
+$('.search').onclick=()=>openDialog();query.oninput=search;
+query.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();results.querySelector('a')?.click()}};
+document.addEventListener('keydown',e=>{if(e.key==='/'&&!dialog.open&&!e.ctrlKey&&!e.metaKey){e.preventDefault();openDialog()}});
+document.addEventListener('click',e=>{const a=e.target.closest('a');if(!a)return;if(dialog.open)dialog.close();if(a.hash===location.hash&&a.hash)show()});
+$('#font').onclick=()=>{const large=document.body.style.getPropertyValue('--size')==='20px';document.body.style.setProperty('--size',large?'17px':'20px');$('#font').textContent=large?'字級 ＋':'字級 －'};
+for(const pre of all('pre')){
+  const bar=document.createElement('div'),copy=document.createElement('button');bar.className='codebar';
+  bar.textContent=pre.querySelector('code').className.replace('language-','')||'text';copy.textContent='複製';
+  copy.onclick=async()=>{
+    try{await navigator.clipboard.writeText(pre.textContent);copy.textContent='已複製'}
+    catch{const range=document.createRange();range.selectNodeContents(pre);const selection=getSelection();selection.removeAllRanges();selection.addRange(range);copy.textContent='已選取，請按 Ctrl+C'}
+    setTimeout(()=>copy.textContent='複製',2000);
+  };
+  bar.append(copy);pre.before(bar);
+}
+show();
+</script></body></html>

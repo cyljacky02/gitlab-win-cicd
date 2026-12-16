@@ -41,8 +41,8 @@ GitLab 和 ADO 各有自己的 `main`。GitLab 的分支決定**讀哪個應用�
 
 1. 開啟 ADO **collection 首頁 → New project**。名稱填 `GitLabIntegration`，選 **Private**，Version control 選 **Git**（若有此欄位），按 **Create**。
 2. 進專案的 **Repos → Files**。使用預設 repo `GitLabIntegration`，選 **Initialize** 建立 README 與預設分支。點 **Clone**，複製 Azure Repos 的 HTTPS clone URL。
-3. 在要跑取碼工作的 Windows 主機安裝 **Git for Windows 2.31 或以上**，安裝時讓 Git 可從系統 `PATH` 使用。開新的 Windows PowerShell 執行 `git --version`。
-4. 回 ADO **collection 首頁 → Collection settings → Agent pools → Default → Agents → New agent → Windows → x64**，下載同一個 ADO 提供的 Agent 套件。在 Windows Agent 主機解壓到新的資料夾，例如 `C:\ADOAgent`。用系統管理員 Windows PowerShell 在該目錄執行 `.\config.cmd`。以畫面提示為準，填以下值。
+3. 取碼腳本需要 **Git 2.31 以上**。Windows Agent 可使用內附的 Git。
+4. 回 ADO **collection 首頁 → Collection settings → Agent pools → Default → Agents → New agent → Windows → x64**，下載同一個 ADO 提供的 Agent 套件。在 Windows Agent 主機解壓到新的資料夾，例如 `C:\ADOAgent`。用系統管理員 Windows PowerShell 在該目錄執行 `.\externals\git\cmd\git.exe --version`。如果沒有內附 Git 或版本太舊，可另裝 Git for Windows 2.31 以上並加入系統 `PATH`，再開新的 PowerShell。接著在 Agent 安裝目錄執行 `.\config.cmd`。以畫面提示為準，填以下值。
 
 | Agent 提示 | 填入 |
 |---|---|
@@ -69,14 +69,14 @@ GitLab 和 ADO 各有自己的 `main`。GitLab 的分支決定**讀哪個應用�
 ```yaml
 variables:
   - group: gitlab-source-readonly
-  - name: System.PreferGitFromPath
-    value: 'true'
 
 pool:
   name: Default
   demands:
     - Agent.Name -equals gitlab-fetch-win01
 ```
+
+使用 Agent 內附 Git 時省略 `System.PreferGitFromPath`。只有另裝 Git 且希望 `checkout: self` 優先使用系統 PATH 的 Git 時，才在 `variables:` 清單加入 `- name: System.PreferGitFromPath`，下一行縮排寫 `value: 'true'`。
 
 在 PowerShell task 原有的 `env:` 內改下面兩行，保留其中的 SHA、token 和其他變數。`allowInsecureHttpLab` 保持預設 `false`。
 
@@ -220,7 +220,7 @@ jobs:
 | 現象 | 先檢查 |
 |---|---|
 | ADO 一直等 Agent | Agent **Online**、pool、YAML 的 `Agent.Name` 及 pipeline 是否有 pool 權限。 |
-| `gitVersion` 為空／Git 啟動失敗 | 確認 Git for Windows 已裝到系統 PATH，重啟 Agent 服務載入新的環境，再確認 YAML 有 `System.PreferGitFromPath`。 |
+| `gitVersion` 為空／Git 啟動失敗 | 確認 Agent 工作中可找到 Git 2.31 以上。取碼腳本先查 PATH，再找 Agent 安裝目錄的 `externals\git\cmd\git.exe`。若變更系統 PATH，重啟 Agent 服務。 |
 | ADO manual run 的 Git 操作回 401／403 | 檢查 GitLab deploy token 的 Username、到期日、專案、`read_repository` 與 ADO variable group 權限。 |
 | GitLab Webhooks 中沒有 Custom headers 或 Custom webhook template | 確認 GitLab 版本與你在測試專案的 Maintainer／Owner 權限。若該版本缺功能，需先升級或用能驗證請求並轉送 Runs API 的接收器。 |
 | GitLab webhook 顯示 blocked／timeout／TLS 錯誤 | 檢查 **GitLab Server → ADO** 的出站路由、allowlist 與 CA 信任。網頁 **Test** 由 Rails 發送，真事件多由 Sidekiq 發送，兩邊的網路路徑都要能通。 |

@@ -1,5 +1,15 @@
 # GitLab → ADO Server → VM：原始碼 ZIP 交付
 
+## [開啟 HTML 操作手冊](../../docs/runbooks/index.html)
+
+下載後用 Edge 或 Chrome 開啟 `docs/runbooks/index.html`，按 `/` 搜尋全部指南。手冊可離線閱讀。要開啟文中引用的本機 YAML 和腳本，請保留 repo 目錄結構。
+
+維護時編輯 `docs/runbooks/*.md`。首次產生需 Python 3.9 以上，執行 `python -m pip install markdown-it-py beautifulsoup4` 安裝套件。更新文件後在 repo 根目錄執行 `python docs/runbooks/build.py` 重新產生 HTML。
+
+**[先驗 VM，再手動交付 GitLab 檔案](../../docs/runbooks/ado-manual-vm-delivery.md)**　多機房 Environment 配置、azagent Smoke 回傳結果、選單檔或目錄打包與解壓。可先跳過 Webhook。
+
+**[多專案快速設定與驗收](../../docs/runbooks/gitlab-ado-project-vm-quickstart.md)**　新專案從 A 開始，既有專案加 VM 從 C 開始，安裝完 azagent 直接跑 D。附專案與 VM 驗收紀錄表。
+
 對於新裝或空白環境，從[從零設定 GitLab → Azure DevOps Server 自動取碼](../../docs/runbooks/gitlab-ado-from-scratch.md)開始，先驗證私有 repo 的手動取碼，再驗證 push 自動觸發。
 
 **目前 POC：GitLab `Cathaysec.Com.Smt.Rayin`／`poc/cicd` 提供來源與 push 事件；VM1 ADO Agent 取碼、封裝原始碼 ZIP 並存版；VM2 接收 ZIP 本身。不編譯、不解壓、不啟停服務，不需要 GitLab Runner／CI artifacts。**
