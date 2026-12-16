@@ -55,15 +55,17 @@ ADO → **Pipelines → azagent-smoke-test → Run pipeline**，選 B 節存放 
 
 | 畫面欄位 | 範例 | 從哪裡取得 |
 |---|---|---|
-| Environment name | `test-deploy-agent` | 目前 Project 的 Environment 名稱 |
-| Target mode | `SingleVM` | 單台 `SingleVM`、整個環境 `AllVMs` 或依標籤 `ByTags` |
-| VM resource name | `SECSVR4-80` | `SingleVM` 填 Resources 的單一 VM 名稱，其餘模式填 `-` |
-| VM tags | `-` | `ByTags` 填 `web` 或 `web,iis`，多個標籤須全部符合。其他模式填 `-` |
-| Maximum parallel VMs | `3` | `1` 逐台執行，也可選 `2`、`3`、`5`、`7` 或 `100%`。單台模式只會派一台 |
-| Local smoke test directory on D: | `D:\AzAgentSmoke` | 預設值，或已授權的 D 槽測試目錄 |
+| 環境名稱 | `test-deploy-agent` | 目前 Project 的 Environment 名稱 |
+| 測試範圍 | `指定單台 VM` | 另可選 `環境內全部 VM` 或 `依標籤篩選` |
+| VM 資源名稱 | `SECSVR4-80` | 選 `指定單台 VM` 時填 Resources 的單一 VM 名稱，其餘模式填 `-` |
+| VM 標籤 | `-` | 選 `依標籤篩選` 時填 `web` 或 `web,iis`，多個標籤須全部符合。其他模式填 `-` |
+| 同時執行上限 | `3` | `1` 逐台執行，也可選 `2`、`3`、`5`、`7` 或 `100%`。單台模式只會派一台 |
+| 測試目錄（限 D 槽） | `D:\AzAgentSmoke` | 預設值，或已授權的 D 槽測試目錄 |
+
+若透過 API 排入工作，`targetMode` 請使用上表的中文選項值。
 
 - [ ] 送出前再對照工單的 Project、Environment、VM。首次出現 **Waiting → Permit** 時核對資源後授權這支 pipeline。環境有 Approvals and checks 時依既有流程核准。
-- [ ] 開啟 `Check Windows identity and verify file contents` log。`Host` 對照 VM 的 `hostname`，`Account` 對照服務身分，`Agent` 對照註冊名稱。這三項需人工核對，跑錯機器也可能顯示綠燈。
+- [ ] 開啟 `核對 Windows 執行身分、測試 BAT 與檔案讀寫並上傳報告` log。`Host` 對照 VM 的 `hostname`，`Account` 對照服務身分，`Agent` 對照註冊名稱。這三項需人工核對，跑錯機器也可能顯示綠燈。
 - [ ] 確認 run **Succeeded** 且有 `SMOKE PASS - verified`。複製該行完整路徑，在 VM 執行下列指令，核對 `Run` 與本次 ADO run ID。每次會保留一份 `smoke-<RunID>-<GUID>.txt`，可依現場保留政策清理。
 
 ```powershell
@@ -71,7 +73,7 @@ $smokeFile = Read-Host 'Paste the full verified file path'
 Get-Content -LiteralPath $smokeFile
 ```
 
-- [ ] 從 **Artifacts** 逐台下載 `smoke-<主機名>-<Agent ID>-<Job Attempt>`，確認 `Batch=BAT_OK`、`Resource`、`Run` 與目標相符。對照 Resources 清單逐台記錄成功、失敗或未執行，失敗的探測可能沒有 TXT。批次中斷後可用 `SingleVM` 補測。這次驗收涵蓋指令執行和指定目錄讀寫。需要驗證實際套件交付時，另跑 [ZIP 交付](gitlab-ado-file-delivery.md) 或[帶核准的交付](gitlab-ado-approval-delivery.md)。
+- [ ] 從 **Artifacts** 逐台下載 `smoke-<主機名>-<Agent ID>-<Job Attempt>`，確認 `Batch=BAT_OK`、`Resource`、`Run` 與目標相符。對照 Resources 清單逐台記錄成功、失敗或未執行，失敗的探測可能沒有 TXT。批次中斷後可用 `指定單台 VM` 補測。這次驗收涵蓋指令執行和指定目錄讀寫。需要驗證實際套件交付時，另跑 [ZIP 交付](gitlab-ado-file-delivery.md) 或[帶核准的交付](gitlab-ado-approval-delivery.md)。
 
 ## 快速排查
 

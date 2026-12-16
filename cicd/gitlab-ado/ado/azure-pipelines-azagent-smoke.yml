@@ -1,55 +1,54 @@
-# Create once in Azure Pipelines using Existing Azure Pipelines YAML file.
-# SingleVM and ByTags require an explicit selector. Only AllVMs omits both filters.
-# Each successful VM publishes its own report.
+# 在 Azure Pipelines 選擇現有 YAML 檔案建立管線。
+# 只有「環境內全部 VM」會省略兩個篩選條件。每台通過測試的 VM 各自上傳報告。
 trigger: none
 pr: none
 
 parameters:
   - name: environmentName
-    displayName: Environment name
+    displayName: 環境名稱（例如 SIT-DC1）
     type: string
   - name: targetMode
-    displayName: Target mode
+    displayName: 測試範圍
     type: string
-    default: SingleVM
-    values: [SingleVM, AllVMs, ByTags]
+    default: 指定單台 VM
+    values: [指定單台 VM, 環境內全部 VM, 依標籤篩選]
   - name: vmName
-    displayName: VM resource name (SingleVM only)
+    displayName: VM 資源名稱（僅限指定單台，其餘保留 -）
     type: string
     default: '-'
   - name: tags
-    displayName: VM tags (ByTags only, comma-separated)
+    displayName: VM 標籤（以半形逗號分隔，未篩選時保留 -）
     type: string
     default: '-'
   - name: maxParallel
-    displayName: Maximum parallel VMs
+    displayName: 同時執行上限（1 表示逐台，100% 表示全部並行）
     type: string
     default: '3'
     values: ['1', '2', '3', '5', '7', '100%']
   - name: targetDirectory
-    displayName: 'Local smoke test directory on D:'
+    displayName: 測試目錄（限 D 槽）
     type: string
     default: 'D:\AzAgentSmoke'
 
 jobs:
   - deployment: AzAgentSmoke
     timeoutInMinutes: 5
-    displayName: Smoke ${{ parameters.environmentName }} (${{ parameters.targetMode }})
-    # Reject missing or conflicting filters at template expansion, before VM dispatch.
-    ${{ if and(eq(parameters.targetMode, 'SingleVM'), or(in(replace(parameters.vmName, ' ', ''), '', '-'), contains(parameters.vmName, '$('))) }}:
-      ERROR_SingleVM_requires_a_VM_resource_name: true
-    ${{ if and(eq(parameters.targetMode, 'ByTags'), or(in(replace(replace(parameters.tags, ' ', ''), ',', ''), '', '-'), contains(parameters.tags, '$('))) }}:
-      ERROR_ByTags_requires_VM_tags: true
-    ${{ if and(ne(parameters.targetMode, 'SingleVM'), ne(parameters.vmName, '-')) }}:
-      ERROR_Reset_unused_vmName_to_dash: true
-    ${{ if and(ne(parameters.targetMode, 'ByTags'), ne(parameters.tags, '-')) }}:
-      ERROR_Reset_unused_tags_to_dash: true
+    displayName: VM 驗收測試｜${{ parameters.environmentName }}｜${{ parameters.targetMode }}
+    # 在派送工作前拒絕缺漏或互相衝突的篩選條件。
+    ${{ if and(eq(parameters.targetMode, '指定單台 VM'), or(in(replace(parameters.vmName, ' ', ''), '', '-'), contains(parameters.vmName, '$('))) }}:
+      ERROR_請填寫單台_VM_資源名稱: true
+    ${{ if and(eq(parameters.targetMode, '依標籤篩選'), or(in(replace(replace(parameters.tags, ' ', ''), ',', ''), '', '-'), contains(parameters.tags, '$('))) }}:
+      ERROR_請填寫_VM_標籤: true
+    ${{ if and(ne(parameters.targetMode, '指定單台 VM'), ne(parameters.vmName, '-')) }}:
+      ERROR_請將_VM_資源名稱改回半形減號: true
+    ${{ if and(ne(parameters.targetMode, '依標籤篩選'), ne(parameters.tags, '-')) }}:
+      ERROR_請將_VM_標籤改回半形減號: true
     environment:
       name: ${{ parameters.environmentName }}
       resourceType: virtualMachine
-      ${{ if eq(parameters.targetMode, 'SingleVM') }}:
+      ${{ if eq(parameters.targetMode, '指定單台 VM') }}:
         resourceName: ${{ parameters.vmName }}
-      ${{ if eq(parameters.targetMode, 'ByTags') }}:
+      ${{ if eq(parameters.targetMode, '依標籤篩選') }}:
         tags: ${{ parameters.tags }}
     strategy:
       rolling:
@@ -59,7 +58,7 @@ jobs:
             - download: none
             - checkout: none
             - task: PowerShell@2
-              displayName: Check Windows identity and verify file contents
+              displayName: 核對 Windows 執行身分、測試 BAT 與檔案讀寫並上傳報告
               env:
                 SMOKE_DIRECTORY: ${{ parameters.targetDirectory }}
               inputs:
@@ -67,17 +66,18 @@ jobs:
                 pwsh: false
                 script: |
                   $ErrorActionPreference = 'Stop'
+                  [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
                   $machine = hostname.exe
-                  if ($LASTEXITCODE -ne 0) { throw 'hostname failed' }
+                  if ($LASTEXITCODE -ne 0) { throw '無法取得主機名稱（hostname）' }
                   $identity = whoami.exe
-                  if ($LASTEXITCODE -ne 0) { throw 'whoami failed' }
-                  if ($env:SMOKE_DIRECTORY -notmatch '^D:\\') { throw 'Specify an absolute path on drive D:.' }
+                  if ($LASTEXITCODE -ne 0) { throw '無法取得執行帳號（whoami）' }
+                  if ($env:SMOKE_DIRECTORY -notmatch '^D:\\') { throw '請填寫 D 槽的完整路徑，例如 D:\AzAgentSmoke' }
                   $directory = [IO.Directory]::CreateDirectory($env:SMOKE_DIRECTORY)
                   $batch = Join-Path $directory.FullName "smoke-$([guid]::NewGuid()).bat"
                   try {
                     [IO.File]::WriteAllText($batch, '@echo BAT_OK', [Text.Encoding]::ASCII)
                     $result = & $batch
-                    if ($LASTEXITCODE -ne 0 -or $result -cne 'BAT_OK') { throw 'BAT probe failed' }
+                    if ($LASTEXITCODE -ne 0 -or $result -cne 'BAT_OK') { throw 'BAT 測試失敗，未正常回傳 BAT_OK' }
                   } finally { Remove-Item -LiteralPath $batch -ErrorAction SilentlyContinue }
                   $report = @(
                     "Batch=$result"
@@ -90,15 +90,16 @@ jobs:
                     "Run=$env:BUILD_BUILDID"
                     "UTC=$([DateTime]::UtcNow.ToString('o'))"
                   ) -join "`r`n"
+                  Write-Host "主機名稱：$machine　執行帳號：$identity　BAT 測試通過"
                   Write-Host $report
                   $file = Join-Path $directory.FullName "smoke-$env:BUILD_BUILDID-$([guid]::NewGuid()).txt"
-                  Write-Host "Writing $file"
+                  Write-Host "正在寫入測試報告 $file"
                   $bytes = [Text.Encoding]::UTF8.GetBytes($report)
                   $stream = [IO.File]::Open($file, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write)
                   try { $stream.Write($bytes, 0, $bytes.Length) }
                   finally { $stream.Dispose() }
-                  if ([IO.File]::ReadAllText($file) -cne $report) { throw 'File content mismatch' }
+                  if ([IO.File]::ReadAllText($file) -cne $report) { throw '讀回的檔案內容與測試報告不符' }
                   $path = $file.Replace('%','%AZP25').Replace(';','%3B').Replace(']','%5D')
                   $artifact = "smoke-$machine-$env:AGENT_ID-$env:SYSTEM_JOBATTEMPT"
                   Write-Host "##vso[artifact.upload containerfolder=$artifact;artifactname=$artifact;]$path"
-                  Write-Host "SMOKE PASS - verified $file"
+                  Write-Host "SMOKE PASS - 檔案讀寫驗證通過 $file"

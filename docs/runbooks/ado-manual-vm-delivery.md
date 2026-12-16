@@ -13,20 +13,20 @@
 | Production | `PROD-DC1` | `PROD-DC2` | `PROD-DC3` |
 
 - 每台目標 VM 通常只安裝一個 Environment Agent，註冊到所屬 Project 和 Environment。例 `SIT-DC1` 下放 `S1-WEB01` 和 `S1-APP01`，tags 分別標 `web`、`app`。同一 Agent 可供 Smoke 與交付共用。跨 Project 或 Environment 註冊同一台主機時，每個註冊使用獨立的 Agent 實例、名稱、服務、安裝及工作目錄。
-- 各 DC 若共用核准人、權限與維護時段，可只建 `SIT`、`UAT`、`PROD`，用 `dc1` 等 tags 分組。此時同步調整入口 YAML 的 `environmentName.values` 和 `default`。檔案交付仍用 VM resource name 選單台。Smoke 可用 `ByTags` 批次驗收。Tags 用於篩選，權限與核准要在 Environment 設定。
+- 各 DC 若共用核准人、權限與維護時段，可只建 `SIT`、`UAT`、`PROD`，用 `dc1` 等 tags 分組。此時同步調整入口 YAML 的 `environmentName.values` 和 `default`。檔案交付仍用 VM resource name 選單台。Smoke 可用 `依標籤篩選` 批次驗收。Tags 用於篩選，權限與核准要在 Environment 設定。
 - 取碼 Agent 註冊在 Agent pool，能連 GitLab 和 ADO 即可供多個授權專案使用。各 DC 的部署 Agent 從 ADO 下載套件，無須直連 GitLab。正式環境建議在每個 `PROD-*` 設 **Approvals and checks**，限制 Pipeline permissions、可排入 Run 的人員及可執行的 YAML 分支。Smoke 也受相同環境檢查約束。
 
 ## 2　第一台 VM 驗收
 
 1. 依[快速指南 B、C、D](gitlab-ado-project-vm-quickstart.md)建立 `azagent-smoke-test`、註冊 VM 並手動執行。此時可跳過快速指南 A。
-2. 選 `SingleVM`，填 `SIT-DC1`、`S1-APP01`、`D:\AzAgentSmoke`，Tags 保留 `-`。服務帳號需能在該目錄讀寫、執行及刪除測試 BAT。PowerShell task 執行 `hostname.exe`、`whoami.exe`、固定內容的短暫 BAT，並將結果寫入 TXT 再讀回。沒有開放輸入任意命令或執行 GitLab 內的腳本。
+2. 選 `指定單台 VM`，填 `SIT-DC1`、`S1-APP01`、`D:\AzAgentSmoke`，VM 標籤保留 `-`。服務帳號需能在該目錄讀寫、執行及刪除測試 BAT。PowerShell task 執行 `hostname.exe`、`whoami.exe`、固定內容的短暫 BAT，並將結果寫入 TXT 再讀回。沒有開放輸入任意命令或執行 GitLab 內的腳本。
 3. 在 Run 確認 **Succeeded**、`SMOKE PASS`，從 **Artifacts → `smoke-<主機名>-<Agent ID>-<Job Attempt>`** 下載 TXT。核對 `Batch=BAT_OK`、`Host`、`Agent`、`Account`、`Run` 和 VM 上同一份檔案。若企業政策禁止 BAT，保留失敗紀錄並向管理者確認允許的測試方式。
 
 ### 同一個 Environment 有 7 台 VM 時
 
-第一台通過後，回 **Run pipeline** 選 `AllVMs`，把 VM resource name 和 Tags 都設回 `-`。確認 Resources 名單後選 `7` 或 `100%`，讓所有可用的目標同時執行。選 `3` 最多三台一批，選 `1` 逐台跑。`7` 只限制同時執行數量，若環境內有第 8 台，它也在測試範圍內。只想驗收新增的 7 台時，請先為它們加上相同的專用 Tag，再用 `ByTags`。不同 Environment 請分開跑。
+第一台通過後，回 **Run pipeline** 選 `環境內全部 VM`，把 VM 資源名稱和 VM 標籤都設回 `-`。確認 Resources 名單後選 `7` 或 `100%`，讓所有可用的目標同時執行。選 `3` 最多三台一批，選 `1` 逐台跑。`7` 只限制同時執行數量，若環境內有第 8 台，它也在測試範圍內。只想驗收新增的 7 台時，請先為它們加上相同的專用 Tag，再選 `依標籤篩選`。不同 Environment 請分開跑。
 
-驗收時對照 Resources 名單、Jobs 狀態與每台的 TXT。批次失敗可能讓後續主機尚未執行。Retry stage 會重跑整個選取範圍，單台補測請用新 Run 選 `SingleVM`。詳見[驗收參數和排查](gitlab-ado-project-vm-quickstart.md)。
+驗收時對照 Resources 名單、Jobs 狀態與每台的 TXT。批次失敗可能讓後續主機尚未執行。Retry stage 會重跑整個選取範圍，單台補測請用新 Run 選 `指定單台 VM`。詳見[驗收參數和排查](gitlab-ado-project-vm-quickstart.md)。
 
 ## 3　建立手動交付 Pipeline
 

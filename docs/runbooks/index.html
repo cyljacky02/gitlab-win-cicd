@@ -65,18 +65,18 @@ dialog{width:min(660px,94vw);margin:9vh auto;border:none;padding:18px;border-rad
 </table></div>
 <ul>
 <li>每台目標 VM 通常只安裝一個 Environment Agent，註冊到所屬 Project 和 Environment。例 <code>SIT-DC1</code> 下放 <code>S1-WEB01</code> 和 <code>S1-APP01</code>，tags 分別標 <code>web</code>、<code>app</code>。同一 Agent 可供 Smoke 與交付共用。跨 Project 或 Environment 註冊同一台主機時，每個註冊使用獨立的 Agent 實例、名稱、服務、安裝及工作目錄。</li>
-<li>各 DC 若共用核准人、權限與維護時段，可只建 <code>SIT</code>、<code>UAT</code>、<code>PROD</code>，用 <code>dc1</code> 等 tags 分組。此時同步調整入口 YAML 的 <code>environmentName.values</code> 和 <code>default</code>。檔案交付仍用 VM resource name 選單台。Smoke 可用 <code>ByTags</code> 批次驗收。Tags 用於篩選，權限與核准要在 Environment 設定。</li>
+<li>各 DC 若共用核准人、權限與維護時段，可只建 <code>SIT</code>、<code>UAT</code>、<code>PROD</code>，用 <code>dc1</code> 等 tags 分組。此時同步調整入口 YAML 的 <code>environmentName.values</code> 和 <code>default</code>。檔案交付仍用 VM resource name 選單台。Smoke 可用 <code>依標籤篩選</code> 批次驗收。Tags 用於篩選，權限與核准要在 Environment 設定。</li>
 <li>取碼 Agent 註冊在 Agent pool，能連 GitLab 和 ADO 即可供多個授權專案使用。各 DC 的部署 Agent 從 ADO 下載套件，無須直連 GitLab。正式環境建議在每個 <code>PROD-*</code> 設 <strong>Approvals and checks</strong>，限制 Pipeline permissions、可排入 Run 的人員及可執行的 YAML 分支。Smoke 也受相同環境檢查約束。</li>
 </ul>
 <h2 id="ado-manual-vm-delivery--2第一台-vm-驗收">2　第一台 VM 驗收</h2>
 <ol>
 <li>依<a href="#gitlab-ado-project-vm-quickstart">快速指南 B、C、D</a>建立 <code>azagent-smoke-test</code>、註冊 VM 並手動執行。此時可跳過快速指南 A。</li>
-<li>選 <code>SingleVM</code>，填 <code>SIT-DC1</code>、<code>S1-APP01</code>、<code>D:\AzAgentSmoke</code>，Tags 保留 <code>-</code>。服務帳號需能在該目錄讀寫、執行及刪除測試 BAT。PowerShell task 執行 <code>hostname.exe</code>、<code>whoami.exe</code>、固定內容的短暫 BAT，並將結果寫入 TXT 再讀回。沒有開放輸入任意命令或執行 GitLab 內的腳本。</li>
+<li>選 <code>指定單台 VM</code>，填 <code>SIT-DC1</code>、<code>S1-APP01</code>、<code>D:\AzAgentSmoke</code>，VM 標籤保留 <code>-</code>。服務帳號需能在該目錄讀寫、執行及刪除測試 BAT。PowerShell task 執行 <code>hostname.exe</code>、<code>whoami.exe</code>、固定內容的短暫 BAT，並將結果寫入 TXT 再讀回。沒有開放輸入任意命令或執行 GitLab 內的腳本。</li>
 <li>在 Run 確認 <strong>Succeeded</strong>、<code>SMOKE PASS</code>，從 <strong>Artifacts → <code>smoke-&lt;主機名&gt;-&lt;Agent ID&gt;-&lt;Job Attempt&gt;</code></strong> 下載 TXT。核對 <code>Batch=BAT_OK</code>、<code>Host</code>、<code>Agent</code>、<code>Account</code>、<code>Run</code> 和 VM 上同一份檔案。若企業政策禁止 BAT，保留失敗紀錄並向管理者確認允許的測試方式。</li>
 </ol>
 <h3 id="ado-manual-vm-delivery--同一個-environment-有-7-台-vm-時">同一個 Environment 有 7 台 VM 時</h3>
-<p>第一台通過後，回 <strong>Run pipeline</strong> 選 <code>AllVMs</code>，把 VM resource name 和 Tags 都設回 <code>-</code>。確認 Resources 名單後選 <code>7</code> 或 <code>100%</code>，讓所有可用的目標同時執行。選 <code>3</code> 最多三台一批，選 <code>1</code> 逐台跑。<code>7</code> 只限制同時執行數量，若環境內有第 8 台，它也在測試範圍內。只想驗收新增的 7 台時，請先為它們加上相同的專用 Tag，再用 <code>ByTags</code>。不同 Environment 請分開跑。</p>
-<p>驗收時對照 Resources 名單、Jobs 狀態與每台的 TXT。批次失敗可能讓後續主機尚未執行。Retry stage 會重跑整個選取範圍，單台補測請用新 Run 選 <code>SingleVM</code>。詳見<a href="#gitlab-ado-project-vm-quickstart">驗收參數和排查</a>。</p>
+<p>第一台通過後，回 <strong>Run pipeline</strong> 選 <code>環境內全部 VM</code>，把 VM 資源名稱和 VM 標籤都設回 <code>-</code>。確認 Resources 名單後選 <code>7</code> 或 <code>100%</code>，讓所有可用的目標同時執行。選 <code>3</code> 最多三台一批，選 <code>1</code> 逐台跑。<code>7</code> 只限制同時執行數量，若環境內有第 8 台，它也在測試範圍內。只想驗收新增的 7 台時，請先為它們加上相同的專用 Tag，再選 <code>依標籤篩選</code>。不同 Environment 請分開跑。</p>
+<p>驗收時對照 Resources 名單、Jobs 狀態與每台的 TXT。批次失敗可能讓後續主機尚未執行。Retry stage 會重跑整個選取範圍，單台補測請用新 Run 選 <code>指定單台 VM</code>。詳見<a href="#gitlab-ado-project-vm-quickstart">驗收參數和排查</a>。</p>
 <h2 id="ado-manual-vm-delivery--3建立手動交付-pipeline">3　建立手動交付 Pipeline</h2>
 <p>在<a href="#gitlab-ado-from-scratch">取碼指南步驟 1、2、4</a>確認 GitLab <code>read_repository</code> Deploy Token、取碼 Agent 和 ADO Library 的 <code>GITLAB_GIT_USERNAME</code>、secret <code>GITLAB_GIT_TOKEN</code>。已有 Variable Group 可直接沿用。手動交付內含取碼工作，可直接建以下 Pipeline。</p>
 <p>從 <a href="../../cicd/gitlab-ado/ado/">ado 目錄</a> 複製以下五個檔案至受控的 Azure Repos 根目錄，保留相對路徑。原有其他流程若共用腳本，先在測試分支驗證。</p>
@@ -221,47 +221,48 @@ Get-CimInstance -ClassName Win32_Service -Filter "Name LIKE 'vstsagent.%'" |
 </thead>
 <tbody>
 <tr>
-<td>Environment name</td>
+<td>環境名稱</td>
 <td><code>test-deploy-agent</code></td>
 <td>目前 Project 的 Environment 名稱</td>
 </tr>
 <tr>
-<td>Target mode</td>
-<td><code>SingleVM</code></td>
-<td>單台 <code>SingleVM</code>、整個環境 <code>AllVMs</code> 或依標籤 <code>ByTags</code></td>
+<td>測試範圍</td>
+<td><code>指定單台 VM</code></td>
+<td>另可選 <code>環境內全部 VM</code> 或 <code>依標籤篩選</code></td>
 </tr>
 <tr>
-<td>VM resource name</td>
+<td>VM 資源名稱</td>
 <td><code>SECSVR4-80</code></td>
-<td><code>SingleVM</code> 填 Resources 的單一 VM 名稱，其餘模式填 <code>-</code></td>
+<td>選 <code>指定單台 VM</code> 時填 Resources 的單一 VM 名稱，其餘模式填 <code>-</code></td>
 </tr>
 <tr>
-<td>VM tags</td>
+<td>VM 標籤</td>
 <td><code>-</code></td>
-<td><code>ByTags</code> 填 <code>web</code> 或 <code>web,iis</code>，多個標籤須全部符合。其他模式填 <code>-</code></td>
+<td>選 <code>依標籤篩選</code> 時填 <code>web</code> 或 <code>web,iis</code>，多個標籤須全部符合。其他模式填 <code>-</code></td>
 </tr>
 <tr>
-<td>Maximum parallel VMs</td>
+<td>同時執行上限</td>
 <td><code>3</code></td>
 <td><code>1</code> 逐台執行，也可選 <code>2</code>、<code>3</code>、<code>5</code>、<code>7</code> 或 <code>100%</code>。單台模式只會派一台</td>
 </tr>
 <tr>
-<td>Local smoke test directory on D:</td>
+<td>測試目錄（限 D 槽）</td>
 <td><code>D:\AzAgentSmoke</code></td>
 <td>預設值，或已授權的 D 槽測試目錄</td>
 </tr>
 </tbody>
 </table></div>
+<p>若透過 API 排入工作，<code>targetMode</code> 請使用上表的中文選項值。</p>
 <ul>
 <li class="task"><input aria-label="送出前再對照工單的 Project、Environment、VM。首次出現 " type="checkbox"/>送出前再對照工單的 Project、Environment、VM。首次出現 <strong>Waiting → Permit</strong> 時核對資源後授權這支 pipeline。環境有 Approvals and checks 時依既有流程核准。</li>
-<li class="task"><input aria-label="開啟 " type="checkbox"/>開啟 <code>Check Windows identity and verify file contents</code> log。<code>Host</code> 對照 VM 的 <code>hostname</code>，<code>Account</code> 對照服務身分，<code>Agent</code> 對照註冊名稱。這三項需人工核對，跑錯機器也可能顯示綠燈。</li>
+<li class="task"><input aria-label="開啟 " type="checkbox"/>開啟 <code>核對 Windows 執行身分、測試 BAT 與檔案讀寫並上傳報告</code> log。<code>Host</code> 對照 VM 的 <code>hostname</code>，<code>Account</code> 對照服務身分，<code>Agent</code> 對照註冊名稱。這三項需人工核對，跑錯機器也可能顯示綠燈。</li>
 <li class="task"><input aria-label="確認 run " type="checkbox"/>確認 run <strong>Succeeded</strong> 且有 <code>SMOKE PASS - verified</code>。複製該行完整路徑，在 VM 執行下列指令，核對 <code>Run</code> 與本次 ADO run ID。每次會保留一份 <code>smoke-&lt;RunID&gt;-&lt;GUID&gt;.txt</code>，可依現場保留政策清理。</li>
 </ul>
 <pre><code class="language-powershell">$smokeFile = Read-Host 'Paste the full verified file path'
 Get-Content -LiteralPath $smokeFile
 </code></pre>
 <ul>
-<li class="task"><input aria-label="從 " type="checkbox"/>從 <strong>Artifacts</strong> 逐台下載 <code>smoke-&lt;主機名&gt;-&lt;Agent ID&gt;-&lt;Job Attempt&gt;</code>，確認 <code>Batch=BAT_OK</code>、<code>Resource</code>、<code>Run</code> 與目標相符。對照 Resources 清單逐台記錄成功、失敗或未執行，失敗的探測可能沒有 TXT。批次中斷後可用 <code>SingleVM</code> 補測。這次驗收涵蓋指令執行和指定目錄讀寫。需要驗證實際套件交付時，另跑 <a href="#gitlab-ado-file-delivery">ZIP 交付</a> 或<a href="#gitlab-ado-approval-delivery">帶核准的交付</a>。</li>
+<li class="task"><input aria-label="從 " type="checkbox"/>從 <strong>Artifacts</strong> 逐台下載 <code>smoke-&lt;主機名&gt;-&lt;Agent ID&gt;-&lt;Job Attempt&gt;</code>，確認 <code>Batch=BAT_OK</code>、<code>Resource</code>、<code>Run</code> 與目標相符。對照 Resources 清單逐台記錄成功、失敗或未執行，失敗的探測可能沒有 TXT。批次中斷後可用 <code>指定單台 VM</code> 補測。這次驗收涵蓋指令執行和指定目錄讀寫。需要驗證實際套件交付時，另跑 <a href="#gitlab-ado-file-delivery">ZIP 交付</a> 或<a href="#gitlab-ado-approval-delivery">帶核准的交付</a>。</li>
 </ul>
 <h2 id="gitlab-ado-project-vm-quickstart--快速排查">快速排查</h2>
 <div class="table" tabindex="0"><table>
