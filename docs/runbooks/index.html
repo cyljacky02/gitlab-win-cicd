@@ -65,7 +65,7 @@ dialog{width:min(660px,94vw);margin:9vh auto;border:none;padding:18px;border-rad
 </table></div>
 <ul>
 <li>每台目標 VM 通常只安裝一個 Environment Agent，註冊到所屬 Project 和 Environment。例 <code>SIT-DC1</code> 下放 <code>S1-WEB01</code> 和 <code>S1-APP01</code>，tags 分別標 <code>web</code>、<code>app</code>。同一 Agent 可供 Smoke 與交付共用。跨 Project 或 Environment 註冊同一台主機時，每個註冊使用獨立的 Agent 實例、名稱、服務、安裝及工作目錄。</li>
-<li>各 DC 若共用核准人、權限與維護時段，可只建 <code>SIT</code>、<code>UAT</code>、<code>PROD</code>，用 <code>dc1</code> 等 tags 分組。此時同步調整入口 YAML 的 <code>environmentName.values</code> 和 <code>default</code>。檔案交付仍用 VM resource name 選單台。Smoke 可用 <code>依標籤篩選</code> 批次驗收。Tags 用於篩選，權限與核准要在 Environment 設定。</li>
+<li>各 DC 若共用核准人、權限與維護時段，可只建 <code>SIT</code>、<code>UAT</code>、<code>PROD</code>，用 <code>dc1</code> 等 tags 分組。此時同步調整入口 YAML 的 <code>environmentName.values</code> 和 <code>default</code>。Smoke 與手動檔案交付都可用 <code>依標籤篩選</code> 指定同一機房的 VM。Tags 用於篩選，權限與核准要在 Environment 設定。</li>
 <li>取碼 Agent 註冊在 Agent pool，能連 GitLab 和 ADO 即可供多個授權專案使用。各 DC 的部署 Agent 從 ADO 下載套件，無須直連 GitLab。正式環境建議在每個 <code>PROD-*</code> 設 <strong>Approvals and checks</strong>，限制 Pipeline permissions、可排入 Run 的人員及可執行的 YAML 分支。Smoke 也受相同環境檢查約束。</li>
 </ul>
 <h2 id="ado-manual-vm-delivery--2第一台-vm-驗收">2　第一台 VM 驗收</h2>
@@ -87,57 +87,79 @@ dialog{width:min(660px,94vw);margin:9vh auto;border:none;padding:18px;border-rad
  scripts/Copy-GitLabSourcePackage.ps1
 </code></pre>
 <ol>
-<li>編輯<a href="../../cicd/gitlab-ado/ado/azure-pipelines-manual-file-delivery.yml">專案入口 YAML</a> 最下方的 <code>repositoryUrl</code>（HTTPS clone URL）、<code>sourceRef</code>（如 <code>refs/heads/main</code>）、<code>variableGroup</code>、<code>poolName</code>、<code>agentName</code>。設定 <code>destination</code> 和 <code>environmentName</code> 的 <code>values</code> 及 <code>default</code> 為現場允許的目錄與環境。可使用多份入口對應不同 repo，共用同一份 <a href="../../cicd/gitlab-ado/ado/templates/manual-file-delivery.yml">Stage Template</a> 及腳本。</li>
+<li>編輯<a href="../../cicd/gitlab-ado/ado/azure-pipelines-manual-file-delivery.yml">專案入口 YAML</a> 最下方的 <code>repositoryUrl</code>（HTTPS clone URL）、<code>variableGroup</code>、<code>poolName</code>、<code>agentName</code>。保留 <code>sourceRef</code> 的參數引用，執行時可輸入 GitLab 分支短名。設定 <code>destination</code> 和 <code>environmentName</code> 的 <code>values</code> 及 <code>default</code> 為現場允許的目錄與環境。可使用多份入口對應不同 repo，共用同一份 <a href="../../cicd/gitlab-ado/ado/templates/manual-file-delivery.yml">Stage Template</a> 及腳本。</li>
 <li>ADO → Pipelines → New pipeline → Azure Repos Git → Existing Azure Pipelines YAML file，選入口 YAML，Save 為 <code>Manual-File-Delivery</code>。在 Library → 對應 Variable Group → Pipeline permissions 加入這支 Pipeline。授權取碼 pool、目標 Environment 和 Azure Repos checkout。若目標機無另外安裝 Git，確認 Agent 內附 Git 可供 <code>checkout: self</code> 使用。</li>
 <li>按 <strong>Run pipeline</strong>，選 Azure Repos 的受控分支，再填以下欄位。首次選 SIT 和一個容易核對的小檔案。</li>
 </ol>
 <div class="table" tabindex="0"><table>
 <thead>
 <tr>
-<th>欄位</th>
-<th>第一次測試</th>
-<th>第二次測試</th>
+<th>參數</th>
+<th>首次驗收單檔</th>
+<th>依標籤交付整個目錄</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><code>gitlabCommitSha</code></td>
-<td>GitLab 完整 40 碼 SHA</td>
-<td>同一 SHA</td>
+<td>GitLab 來源分支 <code>gitlabBranch</code></td>
+<td><code>production</code>（預設）</td>
+<td><code>release/v1</code></td>
 </tr>
 <tr>
-<td><code>sourcePath</code></td>
+<td>GitLab 版本 <code>gitlabCommitSha</code></td>
+<td><code>LATEST</code>（預設）</td>
+<td><code>LATEST</code> 或該分支上的完整 40 碼 SHA</td>
+</tr>
+<tr>
+<td>GitLab 檔案或目錄 <code>sourcePath</code></td>
 <td><code>release/docs/readme.txt</code></td>
 <td><code>release/docs</code></td>
 </tr>
 <tr>
-<td><code>environmentName</code></td>
+<td>交付環境與機房 <code>environmentName</code></td>
 <td><code>SIT-DC1</code></td>
 <td><code>SIT-DC1</code></td>
 </tr>
 <tr>
-<td><code>vmName</code></td>
-<td><code>S1-APP01</code></td>
-<td><code>S1-APP01</code></td>
+<td>交付範圍 <code>targetMode</code></td>
+<td><code>指定單台 VM</code></td>
+<td><code>依標籤篩選</code></td>
 </tr>
 <tr>
-<td><code>destination</code></td>
+<td>VM 資源名稱 <code>vmName</code></td>
+<td><code>S1-APP01</code></td>
+<td><code>-</code></td>
+</tr>
+<tr>
+<td>VM 標籤 <code>tags</code></td>
+<td><code>-</code></td>
+<td><code>web,iis</code>（須同時具備兩個標籤）</td>
+</tr>
+<tr>
+<td>同時交付上限 <code>maxParallel</code></td>
+<td><code>1</code></td>
+<td><code>3</code></td>
+</tr>
+<tr>
+<td>VM 目的目錄 <code>destination</code></td>
 <td><code>D:\Delivery</code></td>
 <td><code>D:\Delivery</code></td>
 </tr>
 <tr>
-<td><code>extract</code></td>
-<td><code>false</code></td>
-<td><code>true</code></td>
+<td>解壓縮 <code>extract</code></td>
+<td>不勾選</td>
+<td>勾選</td>
 </tr>
 </tbody>
 </table></div>
+<p>GitLab 分支填短名，省略 <code>refs/heads/</code>。<code>LATEST</code> 以打包階段實際抓到的分支最新提交為準，所有 VM 共用該版本。GitLab 來源分支、Azure Repos 的 YAML 分支和交付環境可分別選擇。使用 <code>production</code> 時仍須核對目標環境，預設為 <code>SIT-DC1</code>。</p>
+<p>若要一次交付給同一環境的 7 台 VM，請先核對 Resources 名單。選 <code>環境內全部 VM</code>，VM 資源名稱和 VM 標籤都保留 <code>-</code>。同時交付上限可選 <code>1</code>、<code>2</code>、<code>3</code>、<code>5</code>、<code>7</code> 或 <code>100%</code>。上限只控制每批數量，環境內若有第 8 台也會收到。只送指定 7 台請用專屬標籤。每台 VM 的服務帳號都需要目的目錄的寫入權限。</p>
 <h2 id="ado-manual-vm-delivery--4核對結果與重跑">4　核對結果與重跑</h2>
 <ul>
 <li><strong>Package</strong> 在取碼 Agent 抓取指定分支、驗證 SHA 並 checkout。<code>sourcePath</code> 限制 ZIP 內容，取碼仍會下載該分支歷史。使用 repo 相對路徑、大小寫相符、斜線 <code>/</code>、結尾不加 <code>/</code>。資料夾會保留本身名稱及其下所有 Git 追蹤的普通檔案與子目錄。找不到檔案、遇到 symlink、submodule 或 LFS pointer 時會失敗。</li>
 <li><strong>Run → Artifacts → selected-files</strong> 應有一份 ZIP、<code>source-package.json</code> 和 <code>source-provenance.json</code>。核對 <code>selectedPath</code>、<code>fileCount</code>、SHA、Run ID 和 <code>zipSha256</code>。單檔範例 ZIP 內只有 <code>readme.txt</code>。</li>
 <li><strong>Deliver</strong> 在指定 VM checkout ADO 腳本，下載同一 Run 的 Artifact，驗證來源、路徑、大小與 SHA-256。<code>extract=false</code> 在目的目錄留下 <code>Delivery-&lt;RunID&gt;-&lt;SHA&gt;.zip</code>。<code>extract=true</code> 只在目的目錄產生 <code>Delivery-&lt;RunID&gt;\docs\...</code>，包含 <code>docs\readme.txt</code>，保留 ZIP 在 ADO。不會啟動應用程式或執行交付的檔案。</li>
-<li>若同一 Run 重試，內容一致的 ZIP 可重用，已存在的解壓目錄會阻止覆寫。重新 <strong>Run pipeline</strong> 取得新 ID。需要逐台部署相同 ZIP 時，另規劃一次 Package、多個 Deliver 的流程。目前每次新 Run 都會重新打包。</li>
+<li>每次 Run 只打包一次，所有目標 VM 下載同一份 ZIP。批次失敗可能使後續 VM 尚未執行。請對照 Jobs 逐台確認結果。Retry stage 會再次對原範圍派送，內容相同的 ZIP 可重用，既有解壓目錄會阻止覆寫。只補送一台時請開新 Run，沿用相同分支和來源路徑，將前一次 <code>source-provenance.json</code> 的 <code>gitlabCommitSha</code> 填入 GitLab 版本，選 <code>指定單台 VM</code>。若保留 <code>LATEST</code>，新 Run 可能取得較新的提交。新 Run 會重新打包並取得新 ID。</li>
 </ul>
 </article>
 <article id="gitlab-ado-project-vm-quickstart" data-title="專案設定與 VM 驗收" hidden><div class="crumb">現場操作　 /　 專案設定與 VM 驗收</div><h1>多專案快速設定與驗收｜GitLab、Azure DevOps Server Express、Windows VM</h1>

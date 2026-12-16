@@ -1,26 +1,50 @@
-# Project-specific entry point. Keep the shared template and scripts beside this file.
+# 專案入口。請先設定下方的 GitLab 來源、取碼 Agent、環境清單與目的目錄。
 trigger: none
 pr: none
 parameters:
-  - name: gitlabCommitSha
+  - name: gitlabBranch
+    displayName: GitLab 來源分支（例如 production 或 release/v1）
     type: string
+    default: production
+  - name: gitlabCommitSha
+    displayName: GitLab 版本（LATEST 取分支最新版本，或填完整 40 碼 SHA）
+    type: string
+    default: LATEST
   - name: sourcePath
-    displayName: GitLab file or directory (repo-relative, no trailing slash)
+    displayName: GitLab 檔案或目錄（相對於儲存庫根目錄，例如 release/config）
     type: string
   - name: environmentName
+    displayName: 交付環境與機房
     type: string
     default: SIT-DC1
     values: [SIT-DC1, SIT-DC2, SIT-DC3, UAT-DC1, UAT-DC2, UAT-DC3, PROD-DC1, PROD-DC2, PROD-DC3]
-  - name: vmName
-    displayName: Exact VM resource name
+  - name: targetMode
+    displayName: 交付範圍
     type: string
+    default: 指定單台 VM
+    values: [指定單台 VM, 環境內全部 VM, 依標籤篩選]
+  - name: vmName
+    displayName: VM 資源名稱（僅限指定單台，其餘保留 -）
+    type: string
+    default: '-'
+  - name: tags
+    displayName: VM 標籤（以半形逗號分隔，未篩選時保留 -）
+    type: string
+    default: '-'
+  - name: maxParallel
+    displayName: 同時交付上限（1 表示逐台，100% 表示全部並行）
+    type: string
+    default: '1'
+    values: ['1', '2', '3', '5', '7', '100%']
   - name: destination
+    displayName: VM 目的目錄
     type: string
     default: 'D:\Delivery'
     values:
       - 'D:\Delivery'
       - 'D:\TestCICD'
   - name: extract
+    displayName: 解壓縮至本次執行的新目錄（未勾選則只交付 ZIP）
     type: boolean
     default: false
 
@@ -28,13 +52,16 @@ stages:
   - template: templates/manual-file-delivery.yml
     parameters:
       repositoryUrl: https://gitlab.example/team/project.git
-      sourceRef: refs/heads/main
+      sourceRef: refs/heads/${{ parameters.gitlabBranch }}
       variableGroup: gitlab-source-readonly
       poolName: Default
       agentName: gitlab-fetch-win01
       gitlabCommitSha: ${{ parameters.gitlabCommitSha }}
       sourcePath: ${{ parameters.sourcePath }}
       environmentName: ${{ parameters.environmentName }}
+      targetMode: ${{ parameters.targetMode }}
       vmName: ${{ parameters.vmName }}
+      tags: ${{ parameters.tags }}
+      maxParallel: ${{ parameters.maxParallel }}
       destination: ${{ parameters.destination }}
       extract: ${{ parameters.extract }}

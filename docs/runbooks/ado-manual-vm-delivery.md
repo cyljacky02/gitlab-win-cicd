@@ -13,7 +13,7 @@
 | Production | `PROD-DC1` | `PROD-DC2` | `PROD-DC3` |
 
 - 每台目標 VM 通常只安裝一個 Environment Agent，註冊到所屬 Project 和 Environment。例 `SIT-DC1` 下放 `S1-WEB01` 和 `S1-APP01`，tags 分別標 `web`、`app`。同一 Agent 可供 Smoke 與交付共用。跨 Project 或 Environment 註冊同一台主機時，每個註冊使用獨立的 Agent 實例、名稱、服務、安裝及工作目錄。
-- 各 DC 若共用核准人、權限與維護時段，可只建 `SIT`、`UAT`、`PROD`，用 `dc1` 等 tags 分組。此時同步調整入口 YAML 的 `environmentName.values` 和 `default`。檔案交付仍用 VM resource name 選單台。Smoke 可用 `依標籤篩選` 批次驗收。Tags 用於篩選，權限與核准要在 Environment 設定。
+- 各 DC 若共用核准人、權限與維護時段，可只建 `SIT`、`UAT`、`PROD`，用 `dc1` 等 tags 分組。此時同步調整入口 YAML 的 `environmentName.values` 和 `default`。Smoke 與手動檔案交付都可用 `依標籤篩選` 指定同一機房的 VM。Tags 用於篩選，權限與核准要在 Environment 設定。
 - 取碼 Agent 註冊在 Agent pool，能連 GitLab 和 ADO 即可供多個授權專案使用。各 DC 的部署 Agent 從 ADO 下載套件，無須直連 GitLab。正式環境建議在每個 `PROD-*` 設 **Approvals and checks**，限制 Pipeline permissions、可排入 Run 的人員及可執行的 YAML 分支。Smoke 也受相同環境檢查約束。
 
 ## 2　第一台 VM 驗收
@@ -42,22 +42,30 @@ azure-pipelines-manual-file-delivery.yml
  scripts/Copy-GitLabSourcePackage.ps1
 ```
 
-1. 編輯[專案入口 YAML](../../cicd/gitlab-ado/ado/azure-pipelines-manual-file-delivery.yml) 最下方的 `repositoryUrl`（HTTPS clone URL）、`sourceRef`（如 `refs/heads/main`）、`variableGroup`、`poolName`、`agentName`。設定 `destination` 和 `environmentName` 的 `values` 及 `default` 為現場允許的目錄與環境。可使用多份入口對應不同 repo，共用同一份 [Stage Template](../../cicd/gitlab-ado/ado/templates/manual-file-delivery.yml) 及腳本。
+1. 編輯[專案入口 YAML](../../cicd/gitlab-ado/ado/azure-pipelines-manual-file-delivery.yml) 最下方的 `repositoryUrl`（HTTPS clone URL）、`variableGroup`、`poolName`、`agentName`。保留 `sourceRef` 的參數引用，執行時可輸入 GitLab 分支短名。設定 `destination` 和 `environmentName` 的 `values` 及 `default` 為現場允許的目錄與環境。可使用多份入口對應不同 repo，共用同一份 [Stage Template](../../cicd/gitlab-ado/ado/templates/manual-file-delivery.yml) 及腳本。
 2. ADO → Pipelines → New pipeline → Azure Repos Git → Existing Azure Pipelines YAML file，選入口 YAML，Save 為 `Manual-File-Delivery`。在 Library → 對應 Variable Group → Pipeline permissions 加入這支 Pipeline。授權取碼 pool、目標 Environment 和 Azure Repos checkout。若目標機無另外安裝 Git，確認 Agent 內附 Git 可供 `checkout: self` 使用。
 3. 按 **Run pipeline**，選 Azure Repos 的受控分支，再填以下欄位。首次選 SIT 和一個容易核對的小檔案。
 
-| 欄位 | 第一次測試 | 第二次測試 |
+| 參數 | 首次驗收單檔 | 依標籤交付整個目錄 |
 |---|---|---|
-| `gitlabCommitSha` | GitLab 完整 40 碼 SHA | 同一 SHA |
-| `sourcePath` | `release/docs/readme.txt` | `release/docs` |
-| `environmentName` | `SIT-DC1` | `SIT-DC1` |
-| `vmName` | `S1-APP01` | `S1-APP01` |
-| `destination` | `D:\Delivery` | `D:\Delivery` |
-| `extract` | `false` | `true` |
+| GitLab 來源分支 `gitlabBranch` | `production`（預設） | `release/v1` |
+| GitLab 版本 `gitlabCommitSha` | `LATEST`（預設） | `LATEST` 或該分支上的完整 40 碼 SHA |
+| GitLab 檔案或目錄 `sourcePath` | `release/docs/readme.txt` | `release/docs` |
+| 交付環境與機房 `environmentName` | `SIT-DC1` | `SIT-DC1` |
+| 交付範圍 `targetMode` | `指定單台 VM` | `依標籤篩選` |
+| VM 資源名稱 `vmName` | `S1-APP01` | `-` |
+| VM 標籤 `tags` | `-` | `web,iis`（須同時具備兩個標籤） |
+| 同時交付上限 `maxParallel` | `1` | `3` |
+| VM 目的目錄 `destination` | `D:\Delivery` | `D:\Delivery` |
+| 解壓縮 `extract` | 不勾選 | 勾選 |
+
+GitLab 分支填短名，省略 `refs/heads/`。`LATEST` 以打包階段實際抓到的分支最新提交為準，所有 VM 共用該版本。GitLab 來源分支、Azure Repos 的 YAML 分支和交付環境可分別選擇。使用 `production` 時仍須核對目標環境，預設為 `SIT-DC1`。
+
+若要一次交付給同一環境的 7 台 VM，請先核對 Resources 名單。選 `環境內全部 VM`，VM 資源名稱和 VM 標籤都保留 `-`。同時交付上限可選 `1`、`2`、`3`、`5`、`7` 或 `100%`。上限只控制每批數量，環境內若有第 8 台也會收到。只送指定 7 台請用專屬標籤。每台 VM 的服務帳號都需要目的目錄的寫入權限。
 
 ## 4　核對結果與重跑
 
 - **Package** 在取碼 Agent 抓取指定分支、驗證 SHA 並 checkout。`sourcePath` 限制 ZIP 內容，取碼仍會下載該分支歷史。使用 repo 相對路徑、大小寫相符、斜線 `/`、結尾不加 `/`。資料夾會保留本身名稱及其下所有 Git 追蹤的普通檔案與子目錄。找不到檔案、遇到 symlink、submodule 或 LFS pointer 時會失敗。
 - **Run → Artifacts → selected-files** 應有一份 ZIP、`source-package.json` 和 `source-provenance.json`。核對 `selectedPath`、`fileCount`、SHA、Run ID 和 `zipSha256`。單檔範例 ZIP 內只有 `readme.txt`。
 - **Deliver** 在指定 VM checkout ADO 腳本，下載同一 Run 的 Artifact，驗證來源、路徑、大小與 SHA-256。`extract=false` 在目的目錄留下 `Delivery-<RunID>-<SHA>.zip`。`extract=true` 只在目的目錄產生 `Delivery-<RunID>\docs\...`，包含 `docs\readme.txt`，保留 ZIP 在 ADO。不會啟動應用程式或執行交付的檔案。
-- 若同一 Run 重試，內容一致的 ZIP 可重用，已存在的解壓目錄會阻止覆寫。重新 **Run pipeline** 取得新 ID。需要逐台部署相同 ZIP 時，另規劃一次 Package、多個 Deliver 的流程。目前每次新 Run 都會重新打包。
+- 每次 Run 只打包一次，所有目標 VM 下載同一份 ZIP。批次失敗可能使後續 VM 尚未執行。請對照 Jobs 逐台確認結果。Retry stage 會再次對原範圍派送，內容相同的 ZIP 可重用，既有解壓目錄會阻止覆寫。只補送一台時請開新 Run，沿用相同分支和來源路徑，將前一次 `source-provenance.json` 的 `gitlabCommitSha` 填入 GitLab 版本，選 `指定單台 VM`。若保留 `LATEST`，新 Run 可能取得較新的提交。新 Run 會重新打包並取得新 ID。

@@ -6,6 +6,7 @@ param(
     [string]$CommitSha = $env:EXPECTED_COMMIT_SHA,
     [string]$OutputDirectory,
     [string]$EvidenceDirectory,
+    [switch]$AllowLatest,
     [switch]$AllowInsecureHttpLab
 )
 Set-StrictMode -Version Latest
@@ -138,8 +139,9 @@ function Invoke-SourceGit {
 }
 
 function Get-GitLabSource {
-    param([string]$RepositoryUrl, [string]$SourceRef, [string]$CommitSha, [string]$OutputDirectory, [string]$EvidenceDirectory, [switch]$AllowInsecureHttpLab)
-    if ($CommitSha -cnotmatch '^[a-fA-F0-9]{40}$') { throw 'Specify the full 40-character GitLab commit SHA; never latest.' }
+    param([string]$RepositoryUrl, [string]$SourceRef, [string]$CommitSha, [string]$OutputDirectory, [string]$EvidenceDirectory, [switch]$AllowLatest, [switch]$AllowInsecureHttpLab)
+    $useTip = $AllowLatest -and $CommitSha -eq 'LATEST'
+    if (-not $useTip -and $CommitSha -cnotmatch '\A[a-fA-F0-9]{40}\z') { throw 'Specify the full 40-character GitLab commit SHA.' }
     $CommitSha = $CommitSha.ToLowerInvariant()
     if ($SourceRef -cnotmatch '^refs/heads/[A-Za-z0-9._/-]+$') { throw 'Expected an explicit refs/heads/... source ref.' }
     $uri = $null
@@ -196,6 +198,10 @@ function Get-GitLabSource {
         # protection, ref validation and exact-SHA/ancestry checks unchanged.
         $null = Invoke-SourceGit @gitBase -Arguments @('fetch','--progress','--no-tags','--no-recurse-submodules','origin',("+${SourceRef}:refs/remotes/origin/selected")) -AuthHeader $auth -RepositoryUrl $RepositoryUrl -TimeoutSeconds 900
         $auth = $null
+        if ($useTip) {
+            $CommitSha = Invoke-SourceGit @gitBase -Arguments @('rev-parse','--verify','refs/remotes/origin/selected^{commit}')
+            if ($CommitSha -cnotmatch '\A[0-9a-f]{40}\z') { throw 'Cannot resolve fetched branch tip.' }
+        }
         $resolved = Invoke-SourceGit @gitBase -Arguments @('rev-parse','--verify',"${CommitSha}^{commit}")
         if ($resolved -cne $CommitSha) { throw 'Git object differs from the selected exact commit.' }
         $null = Invoke-SourceGit @gitBase -Arguments @('merge-base','--is-ancestor',$CommitSha,'refs/remotes/origin/selected')
@@ -225,5 +231,5 @@ function Get-GitLabSource {
 }
 
 if ($MyInvocation.InvocationName -ne '.') {
-    Get-GitLabSource -RepositoryUrl $RepositoryUrl -SourceRef $SourceRef -CommitSha $CommitSha -OutputDirectory $OutputDirectory -EvidenceDirectory $EvidenceDirectory -AllowInsecureHttpLab:($AllowInsecureHttpLab -or $env:ALLOW_INSECURE_HTTP_LAB -eq 'true')
+    Get-GitLabSource -RepositoryUrl $RepositoryUrl -SourceRef $SourceRef -CommitSha $CommitSha -OutputDirectory $OutputDirectory -EvidenceDirectory $EvidenceDirectory -AllowLatest:$AllowLatest -AllowInsecureHttpLab:($AllowInsecureHttpLab -or $env:ALLOW_INSECURE_HTTP_LAB -eq 'true')
 }

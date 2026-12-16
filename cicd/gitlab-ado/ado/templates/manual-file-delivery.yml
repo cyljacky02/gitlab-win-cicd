@@ -7,14 +7,22 @@ parameters:
   - { name: gitlabCommitSha, type: string }
   - { name: sourcePath, type: string }
   - { name: environmentName, type: string }
+  - name: targetMode
+    type: string
+    default: 指定單台 VM
+    values: [指定單台 VM, 環境內全部 VM, 依標籤篩選]
   - { name: vmName, type: string }
+  - { name: tags, type: string, default: '-' }
+  - { name: maxParallel, type: string, default: '1', values: ['1', '2', '3', '5', '7', '100%'] }
   - { name: destination, type: string }
   - { name: extract, type: boolean }
 
 stages:
   - stage: Package
+    displayName: 取碼與打包
     jobs:
       - job: SelectFiles
+        displayName: 從指定版本建立一份 ZIP
         pool:
           name: ${{ parameters.poolName }}
           demands:
@@ -27,7 +35,8 @@ stages:
           - checkout: self
             persistCredentials: false
           - task: PowerShell@2
-            displayName: Fetch exact commit and publish selected files
+            name: PackageFiles
+            displayName: 驗證 GitLab 版本、打包指定檔案或目錄並上傳
             env:
               SOURCE_REPOSITORY_URL: ${{ parameters.repositoryUrl }}
               SOURCE_REF: ${{ parameters.sourceRef }}
@@ -39,32 +48,54 @@ stages:
               targetType: inline
               script: |
                 $ErrorActionPreference = 'Stop'
-                if ([string]::IsNullOrWhiteSpace($env:SELECTED_PATH)) { throw 'Select a file or directory.' }
+                if ([string]::IsNullOrWhiteSpace($env:SELECTED_PATH)) { throw '請填寫 GitLab 檔案或目錄的相對路徑。' }
                 $source = Join-Path $env:PIPELINE_WORKSPACE 'gitlab-source'
                 $evidence = Join-Path $env:BUILD_ARTIFACTSTAGINGDIRECTORY 'source-provenance'
                 $package = Join-Path $env:BUILD_ARTIFACTSTAGINGDIRECTORY 'selected-files'
-                & .\scripts\Get-GitLabSource.ps1 -OutputDirectory $source -EvidenceDirectory $evidence
-                & .\scripts\New-GitLabSourcePackage.ps1 -SourceDirectory $source -ProvenanceDirectory $evidence -PackageDirectory $package -SelectedPath $env:SELECTED_PATH
+                & .\scripts\Get-GitLabSource.ps1 -OutputDirectory $source -EvidenceDirectory $evidence -AllowLatest
+                $record = [IO.File]::ReadAllText((Join-Path $evidence 'source-provenance.json')) | ConvertFrom-Json
+                $sha = $record.gitlabCommitSha
+                if ($sha -cnotmatch '\A[0-9a-f]{40}\z' -or ($env:EXPECTED_COMMIT_SHA -ne 'LATEST' -and $env:EXPECTED_COMMIT_SHA -ne $sha)) { throw 'GitLab 版本驗證失敗。' }
+                & .\scripts\New-GitLabSourcePackage.ps1 -SourceDirectory $source -ProvenanceDirectory $evidence -PackageDirectory $package -SelectedPath $env:SELECTED_PATH -ExpectedCommitSha $sha
+                Write-Host "##vso[task.setvariable variable=resolvedSha;isOutput=true]$sha"
                 $path = $package.Replace('%','%AZP25').Replace(';','%3B').Replace(']','%5D')
                 Write-Host "##vso[artifact.upload containerfolder=selected-files;artifactname=selected-files;]$path"
 
   - stage: Deliver
+    displayName: 交付至 ${{ parameters.environmentName }}｜${{ parameters.targetMode }}
     dependsOn: Package
     condition: succeeded()
+    variables:
+      deliverySha: $[ stageDependencies.Package.SelectFiles.outputs['PackageFiles.resolvedSha'] ]
     jobs:
       - deployment: DeliverFiles
+        displayName: 交付已驗證的檔案至 ${{ parameters.destination }}
+        # 在展開範本時拒絕缺漏或衝突的篩選條件，避免誤送整個環境。
+        ${{ if and(eq(parameters.targetMode, '指定單台 VM'), or(in(replace(parameters.vmName, ' ', ''), '', '-'), contains(parameters.vmName, '$('))) }}:
+          ERROR_請填寫單台_VM_資源名稱: true
+        ${{ if and(eq(parameters.targetMode, '依標籤篩選'), or(in(replace(replace(parameters.tags, ' ', ''), ',', ''), '', '-'), contains(parameters.tags, '$('))) }}:
+          ERROR_請填寫_VM_標籤: true
+        ${{ if and(ne(parameters.targetMode, '指定單台 VM'), ne(parameters.vmName, '-')) }}:
+          ERROR_請將_VM_資源名稱改回半形減號: true
+        ${{ if and(ne(parameters.targetMode, '依標籤篩選'), ne(parameters.tags, '-')) }}:
+          ERROR_請將_VM_標籤改回半形減號: true
         environment:
           name: ${{ parameters.environmentName }}
           resourceType: virtualMachine
-          resourceName: ${{ parameters.vmName }}
+          ${{ if eq(parameters.targetMode, '指定單台 VM') }}:
+            resourceName: ${{ parameters.vmName }}
+          ${{ if eq(parameters.targetMode, '依標籤篩選') }}:
+            tags: ${{ parameters.tags }}
         strategy:
-          runOnce:
+          rolling:
+            maxParallel: ${{ parameters.maxParallel }}
             deploy:
               steps:
                 - download: none
                 - checkout: self
                   persistCredentials: false
                 - task: DownloadBuildArtifacts@1
+                  displayName: 下載本次執行的 ZIP 與驗證資料
                   inputs:
                     buildType: current
                     downloadType: single
@@ -72,11 +103,11 @@ stages:
                     downloadPath: '$(Pipeline.Workspace)/manual-delivery'
                     cleanDestinationFolder: true
                 - task: PowerShell@2
-                  displayName: Verify selected package and deliver to VM
+                  displayName: 驗證來源與 SHA-256，依選項複製 ZIP 或解壓縮
                   env:
                     SOURCE_REPOSITORY_URL: ${{ parameters.repositoryUrl }}
                     SOURCE_REF: ${{ parameters.sourceRef }}
-                    EXPECTED_COMMIT_SHA: ${{ parameters.gitlabCommitSha }}
+                    EXPECTED_COMMIT_SHA: $(deliverySha)
                     SELECTED_PATH: ${{ parameters.sourcePath }}
                     DELIVERY_DIRECTORY: ${{ parameters.destination }}
                     EXTRACT_PACKAGE: ${{ parameters.extract }}

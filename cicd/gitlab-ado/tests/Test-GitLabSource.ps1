@@ -101,6 +101,16 @@ try {
         if ($script:wrongHead -and $Arguments[0] -eq 'rev-parse' -and $Arguments[1] -eq 'HEAD') { return ('f'*40) }
         return (& $nativeGit -GitPath $GitPath -Directory $Directory -Arguments $Arguments -TimeoutSeconds $TimeoutSeconds)
     }
+    Case 'manual LATEST pins the fetched tip in checkout and provenance' {
+        $params = Checkout-Args
+        $params.CommitSha = 'LATEST'
+        Get-GitLabSource @params -AllowLatest
+        $record = Get-Content (Join-Path $params.EvidenceDirectory 'source-provenance.json') -Raw | ConvertFrom-Json
+        Assert-Test ($record.gitlabCommitSha -ceq $script:lastSha) 'Latest SHA was not pinned.'
+        Assert-Test ([IO.File]::ReadAllText((Join-Path $params.OutputDirectory 'app.txt')) -ceq 'second') 'Wrong branch tip.'
+    }
+    Reject 'LATEST requires explicit opt-in' {param($p) $p.CommitSha='LATEST'} '40-character' -BeforeFetch
+    Reject 'manual unknown SHA does not fall back to tip' {param($p) $p.CommitSha=('f'*40); $p.AllowLatest=$true} 'Git failed'
     Case 'exact historical SHA checked out detached, not newer branch tip' {
         $params=Checkout-Args; Get-GitLabSource @params
         Assert-Test ([IO.File]::ReadAllText((Join-Path $params.OutputDirectory 'app.txt')) -ceq 'first') 'Latest bytes substituted for selected commit.'
