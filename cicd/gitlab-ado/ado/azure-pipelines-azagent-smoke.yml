@@ -1,6 +1,6 @@
 # Create once in Azure Pipelines using Existing Azure Pipelines YAML file.
-# Run pipeline with the exact Environment and VM resource names from Pipelines > Environments.
-# Each run leaves one small text file for inspection on the selected VM.
+# SingleVM and ByTags require an explicit selector. Only AllVMs omits both filters.
+# Each successful VM publishes its own report.
 trigger: none
 pr: none
 
@@ -8,9 +8,24 @@ parameters:
   - name: environmentName
     displayName: Environment name
     type: string
-  - name: vmName
-    displayName: VM resource name
+  - name: targetMode
+    displayName: Target mode
     type: string
+    default: SingleVM
+    values: [SingleVM, AllVMs, ByTags]
+  - name: vmName
+    displayName: VM resource name (SingleVM only)
+    type: string
+    default: '-'
+  - name: tags
+    displayName: VM tags (ByTags only, comma-separated)
+    type: string
+    default: '-'
+  - name: maxParallel
+    displayName: Maximum parallel VMs
+    type: string
+    default: '3'
+    values: ['1', '2', '3', '5', '7', '100%']
   - name: targetDirectory
     displayName: 'Local smoke test directory on D:'
     type: string
@@ -19,12 +34,26 @@ parameters:
 jobs:
   - deployment: AzAgentSmoke
     timeoutInMinutes: 5
+    displayName: Smoke ${{ parameters.environmentName }} (${{ parameters.targetMode }})
+    # Reject missing or conflicting filters at template expansion, before VM dispatch.
+    ${{ if and(eq(parameters.targetMode, 'SingleVM'), or(in(replace(parameters.vmName, ' ', ''), '', '-'), contains(parameters.vmName, '$('))) }}:
+      ERROR_SingleVM_requires_a_VM_resource_name: true
+    ${{ if and(eq(parameters.targetMode, 'ByTags'), or(in(replace(replace(parameters.tags, ' ', ''), ',', ''), '', '-'), contains(parameters.tags, '$('))) }}:
+      ERROR_ByTags_requires_VM_tags: true
+    ${{ if and(ne(parameters.targetMode, 'SingleVM'), ne(parameters.vmName, '-')) }}:
+      ERROR_Reset_unused_vmName_to_dash: true
+    ${{ if and(ne(parameters.targetMode, 'ByTags'), ne(parameters.tags, '-')) }}:
+      ERROR_Reset_unused_tags_to_dash: true
     environment:
       name: ${{ parameters.environmentName }}
-      resourceName: ${{ parameters.vmName }}
       resourceType: virtualMachine
+      ${{ if eq(parameters.targetMode, 'SingleVM') }}:
+        resourceName: ${{ parameters.vmName }}
+      ${{ if eq(parameters.targetMode, 'ByTags') }}:
+        tags: ${{ parameters.tags }}
     strategy:
-      runOnce:
+      rolling:
+        maxParallel: ${{ parameters.maxParallel }}
         deploy:
           steps:
             - download: none
@@ -42,19 +71,26 @@ jobs:
                   if ($LASTEXITCODE -ne 0) { throw 'hostname failed' }
                   $identity = whoami.exe
                   if ($LASTEXITCODE -ne 0) { throw 'whoami failed' }
+                  if ($env:SMOKE_DIRECTORY -notmatch '^D:\\') { throw 'Specify an absolute path on drive D:.' }
+                  $directory = [IO.Directory]::CreateDirectory($env:SMOKE_DIRECTORY)
+                  $batch = Join-Path $directory.FullName "smoke-$([guid]::NewGuid()).bat"
+                  try {
+                    [IO.File]::WriteAllText($batch, '@echo BAT_OK', [Text.Encoding]::ASCII)
+                    $result = & $batch
+                    if ($LASTEXITCODE -ne 0 -or $result -cne 'BAT_OK') { throw 'BAT probe failed' }
+                  } finally { Remove-Item -LiteralPath $batch -ErrorAction SilentlyContinue }
                   $report = @(
+                    "Batch=$result"
                     "Host=$machine"
                     "Account=$identity"
+                    "Environment=$env:ENVIRONMENT_NAME"
+                    "Resource=$env:ENVIRONMENT_RESOURCENAME"
                     "Agent=$env:AGENT_NAME"
                     "PowerShell=$($PSVersionTable.PSVersion)"
                     "Run=$env:BUILD_BUILDID"
                     "UTC=$([DateTime]::UtcNow.ToString('o'))"
                   ) -join "`r`n"
                   Write-Host $report
-                  if ($env:SMOKE_DIRECTORY -notmatch '^D:\\') {
-                    throw 'Specify an absolute path on drive D:.'
-                  }
-                  $directory = [IO.Directory]::CreateDirectory($env:SMOKE_DIRECTORY)
                   $file = Join-Path $directory.FullName "smoke-$env:BUILD_BUILDID-$([guid]::NewGuid()).txt"
                   Write-Host "Writing $file"
                   $bytes = [Text.Encoding]::UTF8.GetBytes($report)
@@ -62,4 +98,7 @@ jobs:
                   try { $stream.Write($bytes, 0, $bytes.Length) }
                   finally { $stream.Dispose() }
                   if ([IO.File]::ReadAllText($file) -cne $report) { throw 'File content mismatch' }
+                  $path = $file.Replace('%','%AZP25').Replace(';','%3B').Replace(']','%5D')
+                  $artifact = "smoke-$machine-$env:AGENT_ID-$env:SYSTEM_JOBATTEMPT"
+                  Write-Host "##vso[artifact.upload containerfolder=$artifact;artifactname=$artifact;]$path"
                   Write-Host "SMOKE PASS - verified $file"
