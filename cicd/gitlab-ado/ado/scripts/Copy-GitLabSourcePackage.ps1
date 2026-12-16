@@ -1,6 +1,8 @@
-# CD-owned PS 5.1: verify this run's package and deliver the ZIP itself, never extract it.
+# CD-owned PS 5.1: verify this run's package. Only selected-path deliveries support extraction.
 [CmdletBinding()]
 param(
+    [string]$SelectedPath,
+    [switch]$Extract,
     [string]$ArtifactDirectory,
     [string]$DestinationDirectory = 'D:\TestCICD',
     [string]$ExpectedCommitSha = $env:EXPECTED_COMMIT_SHA,
@@ -11,8 +13,37 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+function Expand-SelectedDelivery {
+    param([string]$ZipPath, [string]$Target, [int]$FileCount, [string]$SelectedPath)
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $stage = $Target + '.' + [guid]::NewGuid().ToString('N')
+    $root = ($SelectedPath -split '/')[-1]
+    try {
+        [IO.Directory]::CreateDirectory($stage) | Out-Null
+        $archive = [IO.Compression.ZipFile]::OpenRead($ZipPath)
+        try {
+            if ($archive.Entries.Count -ne $FileCount -or $FileCount -lt 1) { throw 'Invalid ZIP file count.' }
+            foreach ($entry in $archive.Entries) {
+                $parts = $entry.FullName.Split('/')
+                if ($parts[0] -cne $root -or $entry.FullName -match '[\x00-\x1f\\:"<>|?*]' -or
+                    @($parts | Where-Object { $_ -in @('', '.', '..', '.git') -or $_ -match '[. ]$|^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\.|$)' }).Count) {
+                    throw 'Unexpected ZIP entry path.'
+                }
+                $output = Join-Path $stage $entry.FullName
+                [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($output)) | Out-Null
+                [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $output, $false)
+            }
+        } finally { $archive.Dispose() }
+        [IO.Directory]::Move($stage, $Target)
+        Write-Host "Extracted $FileCount files to $Target"
+    } finally {
+        if ([IO.Directory]::Exists($stage)) { [IO.Directory]::Delete($stage, $true) }
+    }
+}
+
 function Copy-GitLabSourcePackage {
     param(
+        [string]$SelectedPath, [switch]$Extract,
         [string]$ArtifactDirectory, [string]$DestinationDirectory,
         [string]$ExpectedCommitSha, [string]$ExpectedBuildId,
         [string]$ExpectedRepositoryUrl, [string]$ExpectedSourceRef
@@ -25,8 +56,14 @@ function Copy-GitLabSourcePackage {
     $manifestInfo = Get-Item -LiteralPath $manifestFile -Force
     if ($manifestInfo.Length -gt 65536 -or ($manifestInfo.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Invalid package manifest.' }
     $manifest = [IO.File]::ReadAllText($manifestFile) | ConvertFrom-Json
+    $purpose = 'GitLabSourceZipDeliveryOnly'
     $zipName = "Rayin-$ExpectedBuildId-$sha.zip"
-    if ($manifest.schema -ne 1 -or $manifest.purpose -cne 'GitLabSourceZipDeliveryOnly' -or
+    if ($SelectedPath) {
+        $purpose = 'GitLabSelectedPath'
+        $zipName = "Delivery-$ExpectedBuildId-$sha.zip"
+        if ($manifest.selectedPath -cne $SelectedPath) { throw 'Selected path mismatch.' }
+    } elseif ($Extract) { throw 'Extraction requires a selected path.' }
+    if ($manifest.schema -ne 1 -or $manifest.purpose -cne $purpose -or
         $manifest.adoBuildId -cne $ExpectedBuildId -or $manifest.gitlabCommitSha -cne $sha -or
         $manifest.repositoryUrl -cne $ExpectedRepositoryUrl -or $manifest.sourceRef -cne $ExpectedSourceRef -or
         $manifest.zipFileName -cne $zipName -or $manifest.zipSha256 -cnotmatch '\A[0-9a-f]{64}\z' -or
@@ -55,6 +92,11 @@ function Copy-GitLabSourcePackage {
         $ancestor = Split-Path -Parent $ancestor
     }
     [IO.Directory]::CreateDirectory($destination) | Out-Null
+    if ($Extract) {
+        $folder = Join-Path $destination "Delivery-$ExpectedBuildId"
+        Expand-SelectedDelivery -ZipPath $sourceZip -Target $folder -FileCount $manifest.fileCount -SelectedPath $SelectedPath
+        return
+    }
     $target = Join-Path $destination $zipName
     if (Test-Path -LiteralPath $target) {
         $existing = Get-Item -LiteralPath $target -Force
@@ -80,5 +122,5 @@ function Copy-GitLabSourcePackage {
 }
 
 if ($MyInvocation.InvocationName -ne '.') {
-    Copy-GitLabSourcePackage -ArtifactDirectory $ArtifactDirectory -DestinationDirectory $DestinationDirectory -ExpectedCommitSha $ExpectedCommitSha -ExpectedBuildId $ExpectedBuildId -ExpectedRepositoryUrl $ExpectedRepositoryUrl -ExpectedSourceRef $ExpectedSourceRef
+    Copy-GitLabSourcePackage -SelectedPath $SelectedPath -Extract:$Extract -ArtifactDirectory $ArtifactDirectory -DestinationDirectory $DestinationDirectory -ExpectedCommitSha $ExpectedCommitSha -ExpectedBuildId $ExpectedBuildId -ExpectedRepositoryUrl $ExpectedRepositoryUrl -ExpectedSourceRef $ExpectedSourceRef
 }

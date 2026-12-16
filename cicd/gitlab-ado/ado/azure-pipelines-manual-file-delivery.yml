@@ -1,0 +1,40 @@
+# Project-specific entry point. Keep the shared template and scripts beside this file.
+trigger: none
+pr: none
+parameters:
+  - name: gitlabCommitSha
+    type: string
+  - name: sourcePath
+    displayName: GitLab file or directory (repo-relative, no trailing slash)
+    type: string
+  - name: environmentName
+    type: string
+    default: SIT-DC1
+    values: [SIT-DC1, SIT-DC2, SIT-DC3, UAT-DC1, UAT-DC2, UAT-DC3, PROD-DC1, PROD-DC2, PROD-DC3]
+  - name: vmName
+    displayName: Exact VM resource name
+    type: string
+  - name: destination
+    type: string
+    default: 'D:\Delivery'
+    values:
+      - 'D:\Delivery'
+      - 'D:\TestCICD'
+  - name: extract
+    type: boolean
+    default: false
+
+stages:
+  - template: templates/manual-file-delivery.yml
+    parameters:
+      repositoryUrl: https://gitlab.example/team/project.git
+      sourceRef: refs/heads/main
+      variableGroup: gitlab-source-readonly
+      poolName: Default
+      agentName: gitlab-fetch-win01
+      gitlabCommitSha: ${{ parameters.gitlabCommitSha }}
+      sourcePath: ${{ parameters.sourcePath }}
+      environmentName: ${{ parameters.environmentName }}
+      vmName: ${{ parameters.vmName }}
+      destination: ${{ parameters.destination }}
+      extract: ${{ parameters.extract }}

@@ -1,6 +1,7 @@
 # CD-owned PS 5.1: ZIP tracked checkout files only; never execute application code.
 [CmdletBinding()]
 param(
+    [string]$SelectedPath,
     [string]$SourceDirectory,
     [string]$ProvenanceDirectory,
     [string]$PackageDirectory,
@@ -14,7 +15,7 @@ $ErrorActionPreference = 'Stop'
 
 function New-GitLabSourcePackage {
     param(
-        [string]$SourceDirectory, [string]$ProvenanceDirectory, [string]$PackageDirectory,
+        [string]$SelectedPath, [string]$SourceDirectory, [string]$ProvenanceDirectory, [string]$PackageDirectory,
         [string]$ExpectedCommitSha, [string]$ExpectedBuildId,
         [string]$ExpectedRepositoryUrl, [string]$ExpectedSourceRef
     )
@@ -42,6 +43,19 @@ function New-GitLabSourcePackage {
     $null = Invoke-SourceGit @gitArgs -Arguments @('diff', '--no-ext-diff', '--no-textconv', '--exit-code', 'HEAD', '--')
     $tree = Invoke-SourceGit @gitArgs -Arguments @('ls-tree', '-rz', '--full-tree', 'HEAD')
     $entries = @($tree.Split([char]0) | Where-Object { $_.Length -gt 0 })
+    $prefixLength = 0
+    if ($SelectedPath) {
+        if ($SelectedPath -match '[\x00-\x1f\\:"<>|?*]' -or
+            @($SelectedPath.Split('/') | Where-Object { $_ -in @('', '.', '..', '.git') }).Count) {
+            throw 'Use an exact repository-relative path with / and no trailing slash.'
+        }
+        $entries = @($entries | Where-Object {
+            $path = $_.Substring($_.IndexOf("`t") + 1)
+            $path.Equals($SelectedPath, [StringComparison]::Ordinal) -or $path.StartsWith("$SelectedPath/", [StringComparison]::Ordinal)
+        })
+        if ($entries.Count -eq 0) { throw 'No tracked files matched the selected path.' }
+        $prefixLength = $SelectedPath.LastIndexOf('/') + 1
+    }
     if ($entries.Count -eq 0) { throw 'The selected source tree contains no files.' }
 
     Add-Type -AssemblyName System.IO.Compression
@@ -50,7 +64,7 @@ function New-GitLabSourcePackage {
     [IO.Directory]::CreateDirectory($parent) | Out-Null
     $temp = Join-Path $parent ('.source-package-' + [Guid]::NewGuid().ToString('N'))
     [IO.Directory]::CreateDirectory($temp) | Out-Null
-    $zipName = "Rayin-$ExpectedBuildId-$sha.zip"
+    $zipName = if ($SelectedPath) { "Delivery-$ExpectedBuildId-$sha.zip" } else { "Rayin-$ExpectedBuildId-$sha.zip" }
     $zipPath = Join-Path $temp $zipName
     $zip = $null
     try {
@@ -70,7 +84,7 @@ function New-GitLabSourcePackage {
                 $length = $stream.Read($prefix, 0, $prefix.Length)
                 if ([Text.Encoding]::ASCII.GetString($prefix, 0, $length).StartsWith('version https://git-lfs.github.com/spec/v1')) { throw 'Git LFS pointers are unsupported; no package is published.' }
             } finally { $stream.Dispose() }
-            $null = [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $file, $relative, [IO.Compression.CompressionLevel]::Optimal)
+            $null = [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $file, $relative.Substring($prefixLength), [IO.Compression.CompressionLevel]::Optimal)
         }
         $zip.Dispose(); $zip = $null
         $manifest = [ordered]@{
@@ -80,6 +94,10 @@ function New-GitLabSourcePackage {
             zipFileName = $zipName; zipSha256 = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
             zipLength = (Get-Item -LiteralPath $zipPath).Length; fileCount = $entries.Count
             packagedAtUtc = [DateTime]::UtcNow.ToString('o'); applicationBuildExecuted = $false
+        }
+        if ($SelectedPath) {
+            $manifest.purpose = 'GitLabSelectedPath'
+            $manifest.selectedPath = $SelectedPath
         }
         [IO.File]::WriteAllText((Join-Path $temp 'source-package.json'), ($manifest | ConvertTo-Json), (New-Object Text.UTF8Encoding($false)))
         [IO.File]::Copy($evidenceFile, (Join-Path $temp 'source-provenance.json'))
@@ -93,5 +111,5 @@ function New-GitLabSourcePackage {
 }
 
 if ($MyInvocation.InvocationName -ne '.') {
-    New-GitLabSourcePackage -SourceDirectory $SourceDirectory -ProvenanceDirectory $ProvenanceDirectory -PackageDirectory $PackageDirectory -ExpectedCommitSha $ExpectedCommitSha -ExpectedBuildId $ExpectedBuildId -ExpectedRepositoryUrl $ExpectedRepositoryUrl -ExpectedSourceRef $ExpectedSourceRef
+    New-GitLabSourcePackage -SelectedPath $SelectedPath -SourceDirectory $SourceDirectory -ProvenanceDirectory $ProvenanceDirectory -PackageDirectory $PackageDirectory -ExpectedCommitSha $ExpectedCommitSha -ExpectedBuildId $ExpectedBuildId -ExpectedRepositoryUrl $ExpectedRepositoryUrl -ExpectedSourceRef $ExpectedSourceRef
 }

@@ -1,0 +1,88 @@
+parameters:
+  - { name: repositoryUrl, type: string }
+  - { name: sourceRef, type: string }
+  - { name: variableGroup, type: string }
+  - { name: poolName, type: string }
+  - { name: agentName, type: string }
+  - { name: gitlabCommitSha, type: string }
+  - { name: sourcePath, type: string }
+  - { name: environmentName, type: string }
+  - { name: vmName, type: string }
+  - { name: destination, type: string }
+  - { name: extract, type: boolean }
+
+stages:
+  - stage: Package
+    jobs:
+      - job: SelectFiles
+        pool:
+          name: ${{ parameters.poolName }}
+          demands:
+            - Agent.Name -equals ${{ parameters.agentName }}
+        variables:
+          - group: ${{ parameters.variableGroup }}
+        workspace:
+          clean: all
+        steps:
+          - checkout: self
+            persistCredentials: false
+          - task: PowerShell@2
+            displayName: Fetch exact commit and publish selected files
+            env:
+              SOURCE_REPOSITORY_URL: ${{ parameters.repositoryUrl }}
+              SOURCE_REF: ${{ parameters.sourceRef }}
+              EXPECTED_COMMIT_SHA: ${{ parameters.gitlabCommitSha }}
+              SELECTED_PATH: ${{ parameters.sourcePath }}
+              GITLAB_GIT_USERNAME: $(GITLAB_GIT_USERNAME)
+              GITLAB_GIT_TOKEN: $(GITLAB_GIT_TOKEN)
+            inputs:
+              targetType: inline
+              script: |
+                $ErrorActionPreference = 'Stop'
+                if ([string]::IsNullOrWhiteSpace($env:SELECTED_PATH)) { throw 'Select a file or directory.' }
+                $source = Join-Path $env:PIPELINE_WORKSPACE 'gitlab-source'
+                $evidence = Join-Path $env:BUILD_ARTIFACTSTAGINGDIRECTORY 'source-provenance'
+                $package = Join-Path $env:BUILD_ARTIFACTSTAGINGDIRECTORY 'selected-files'
+                & .\scripts\Get-GitLabSource.ps1 -OutputDirectory $source -EvidenceDirectory $evidence
+                & .\scripts\New-GitLabSourcePackage.ps1 -SourceDirectory $source -ProvenanceDirectory $evidence -PackageDirectory $package -SelectedPath $env:SELECTED_PATH
+                $path = $package.Replace('%','%AZP25').Replace(';','%3B').Replace(']','%5D')
+                Write-Host "##vso[artifact.upload containerfolder=selected-files;artifactname=selected-files;]$path"
+
+  - stage: Deliver
+    dependsOn: Package
+    condition: succeeded()
+    jobs:
+      - deployment: DeliverFiles
+        environment:
+          name: ${{ parameters.environmentName }}
+          resourceType: virtualMachine
+          resourceName: ${{ parameters.vmName }}
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - download: none
+                - checkout: self
+                  persistCredentials: false
+                - task: DownloadBuildArtifacts@1
+                  inputs:
+                    buildType: current
+                    downloadType: single
+                    artifactName: selected-files
+                    downloadPath: '$(Pipeline.Workspace)/manual-delivery'
+                    cleanDestinationFolder: true
+                - task: PowerShell@2
+                  displayName: Verify selected package and deliver to VM
+                  env:
+                    SOURCE_REPOSITORY_URL: ${{ parameters.repositoryUrl }}
+                    SOURCE_REF: ${{ parameters.sourceRef }}
+                    EXPECTED_COMMIT_SHA: ${{ parameters.gitlabCommitSha }}
+                    SELECTED_PATH: ${{ parameters.sourcePath }}
+                    DELIVERY_DIRECTORY: ${{ parameters.destination }}
+                    EXTRACT_PACKAGE: ${{ parameters.extract }}
+                  inputs:
+                    targetType: inline
+                    script: |
+                      $ErrorActionPreference = 'Stop'
+                      $artifact = Join-Path $env:PIPELINE_WORKSPACE 'manual-delivery/selected-files'
+                      & .\scripts\Copy-GitLabSourcePackage.ps1 -ArtifactDirectory $artifact -DestinationDirectory $env:DELIVERY_DIRECTORY -SelectedPath $env:SELECTED_PATH -Extract:([bool]::Parse($env:EXTRACT_PACKAGE))
