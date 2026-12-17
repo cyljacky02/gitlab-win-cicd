@@ -1,0 +1,7 @@
+interface:
+  display_name: "LIGHT 淺底簡報"
+  short_description: "以 LIGHT 風格製作可編輯的簡報、逐頁講稿與預覽"
+  default_prompt: "請使用 $light-slides 將我提供的資料整理成一份 LIGHT 風格的繁體中文簡報。"
+
+policy:
+  allow_implicit_invocation: false
