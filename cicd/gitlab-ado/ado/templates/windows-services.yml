@@ -11,6 +11,9 @@ steps:
   - task: PowerShell@2
     displayName: ${{ parameters.operation }}（預檢、執行、驗證及上傳報告）
     env:
+      SERVICE_TARGET_ERROR: 無法核對環境或 VM 資源名稱。
+      SERVICE_PLAN_ERROR: 未設定服務清單，已中止。
+      SERVICE_ORDER_LABEL: 啟動順序
       SERVICE_MODE: ${{ parameters.operation }}
       SERVICE_PLAN: ${{ parameters.servicePlan }}
       SERVICE_NAMES: ${{ parameters.serviceNames }}
@@ -29,18 +32,24 @@ steps:
         if ($env:SERVICE_PLAN -ne '-') {
           $plan = ConvertFrom-Json -InputObject $env:SERVICE_PLAN
           $resource = $env:ENVIRONMENT_RESOURCENAME
-          if (!$resource -or $env:ENVIRONMENT_NAME -ne $plan.environment) { throw '無法核對環境或 VM 資源名稱。' }
+          if (!$resource -or $env:ENVIRONMENT_NAME -ne $plan.environment) { throw $env:SERVICE_TARGET_ERROR }
           $override = $plan.vms.PSObject.Properties[$resource]
           $names = $plan.default
           if ($override) { $names = $override.Value }
-          if (!$names) { throw "VM $resource 未設定服務清單，已中止。" }
-          Write-Host "[$resource] 啟動順序 $names"
+          if (!$names) { throw "VM $resource $env:SERVICE_PLAN_ERROR" }
+          Write-Host "[$resource] $env:SERVICE_ORDER_LABEL $names"
         }
+        # Windows PowerShell 5.1 assumes ANSI if the uploaded UTF-8 file lost its BOM.
+        $source = Join-Path $PWD 'scripts\Invoke-WindowsServices.ps1'
+        $scriptPath = "$folder.ps1"
         try {
-          & .\scripts\Invoke-WindowsServices.ps1 -Names $names -Mode $env:SERVICE_MODE `
+          $utf8 = [Text.UTF8Encoding]::new($true, $true)
+          [IO.File]::WriteAllText($scriptPath, [IO.File]::ReadAllText($source, $utf8), $utf8)
+          & $scriptPath -Names $names -Mode $env:SERVICE_MODE `
             -Confirmed:([bool]::Parse($env:SERVICE_CONFIRMED)) -MissingPolicy $env:SERVICE_MISSING `
             -TimeoutSeconds $env:SERVICE_TIMEOUT -StableSeconds $env:SERVICE_STABLE -ReportDirectory $folder
         } finally {
+          Remove-Item -LiteralPath $scriptPath -Force -ErrorAction SilentlyContinue
           $artifact = "services-$env:COMPUTERNAME-$env:AGENT_ID-$env:SYSTEM_JOBATTEMPT"
           foreach ($file in Get-ChildItem -LiteralPath $folder -File -ErrorAction SilentlyContinue) {
             Write-Host "##vso[artifact.upload containerfolder=$artifact;artifactname=$artifact;]$($file.FullName)"

@@ -235,7 +235,8 @@ class SharedDeliveryTests(unittest.TestCase):
             plan = [v['servicePlan'] for v in params.values() if isinstance(v, dict)][index]
             step = yaml.safe_load((folder / 'templates/windows-services.yml').read_bytes())['steps'][0]
             script = step['inputs']['script'].split('try {')[0] + 'Write-Output $names'
-            env = dict(os.environ, ENVIRONMENT_NAME=json.loads(plan)['environment'],
+            env = dict(os.environ, **step['env'])
+            env.update(ENVIRONMENT_NAME=json.loads(plan)['environment'],
                        ENVIRONMENT_RESOURCENAME=vm, SERVICE_PLAN=plan, AGENT_TEMPDIRECTORY=str(folder))
             result = subprocess.run(['powershell', '-NoProfile', '-OutputFormat', 'Text', '-EncodedCommand',
                                      base64.b64encode(script.encode('utf-16-le')).decode()], env=env, capture_output=True)
@@ -245,6 +246,26 @@ class SharedDeliveryTests(unittest.TestCase):
             else:
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn('未設定服務清單', result.stderr.decode(errors='replace'))
+
+    @unittest.skipUnless(shutil.which('powershell'), 'Requires Windows PowerShell')
+    def test_service_task_without_utf8_bom(self):
+        import os
+        self.generate()
+        folder = self.dist / 'nonprod'
+        step = yaml.safe_load((folder / 'templates/windows-services.yml').read_bytes())['steps'][0]
+        script = folder / 'scripts/Invoke-WindowsServices.ps1'
+        script.write_bytes(script.read_text(encoding='utf-8-sig').encode('utf8'))
+        task = folder / 'task.ps1'
+        task.write_bytes(step['inputs']['script'].encode('ascii'))
+        env = dict(os.environ, **step['env'])
+        env.update(AGENT_TEMPDIRECTORY=str(folder), SERVICE_NAMES='RpcSs', SERVICE_MODE='僅檢查服務狀態',
+                   SERVICE_PLAN='-', SERVICE_CONFIRMED='False', SERVICE_MISSING='視為失敗',
+                   SERVICE_TIMEOUT='60', SERVICE_STABLE='0')
+        result = subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(task)],
+                                cwd=folder, env=env, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr.decode(errors='replace'))
+        report = json.loads(next(folder.glob('*/service-report.json')).read_bytes())
+        self.assertEqual((report[0]['Mode'], report[0]['Result']), ('僅檢查服務狀態', 'Passed'))
 
     def test_optional_service_settings(self):
         config = yaml.safe_load(self.config.read_bytes())
