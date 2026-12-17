@@ -3,6 +3,7 @@ variableGroup: GitLab-Project-A
 poolName: Default
 agentName: BUILD-NONPROD-01
 sitBranch: main
+windowsServices: [ProjectA-Core, ProjectA-API, ProjectA-Worker]
 environments:
   sit: [Project-A-SIT-DC1]
   uat: [Project-A-UAT-DC1]

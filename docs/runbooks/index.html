@@ -143,8 +143,30 @@ python tools/build_entries.py --check
 <li>正式交付前核對本次 <code>selected-files</code> 的來源 SHA、套件與目標範圍。兩台 Server 各自抓取 GitLab 並打包，工具版本相同也無法保證不同 GitLab 分支的應用程式內容相同。</li>
 </ol>
 <h2 id="ado-shared-cicd--4管理-windows-服務">4　管理 Windows 服務</h2>
+<h3 id="ado-shared-cicd--從-config-產生專案專用入口">從 config 產生專案專用入口</h3>
+<p>在維護端 <code>configs/nonprod/&lt;系統&gt;.yml</code> 或 <code>configs/prod/&lt;系統&gt;.yml</code> 最外層加入 <code>windowsServices</code>，與 <code>environments</code> 同層。多 Repo 系統共用一條服務管線。省略此欄位就不產生服務入口。</p>
+<p>所有環境及 VM 共用同一份啟動順序時，直接填清單。</p>
+<pre><code class="language-yaml">windowsServices: [ERP-Core, ERP-API, ERP-Worker]
+</code></pre>
+<p>若不同機房或 VM 執行的服務不同，改用下列格式。環境名稱須已列在 <code>environments</code>。請用 Windows 服務的 <code>Name</code> 與 ADO Environment 內的 VM 資源名稱替換範例值。</p>
+<pre><code class="language-yaml">windowsServices:
+  System-B-SIT-DC1:
+    default: [SystemB-Core, SystemB-API]
+    vms:
+      B-WORKER01: [SystemB-Core, SystemB-Worker]
+  System-B-UAT-DC1: [SystemB-Core, SystemB-API, SystemB-Worker]
+</code></pre>
+<ul>
+<li>下拉選單只列出 <code>windowsServices</code> 指定的環境。範例中 B-WORKER01 使用 Core、Worker，該 SIT 機房其餘 VM 使用 Core、API。VM 清單會完整取代 <code>default</code>。</li>
+<li>只填 <code>vms</code> 並省略 <code>default</code> 時，未列名的 VM 會在變更服務前失敗。選全部或標籤時仍會派送到符合條件的 VM，其他 VM 可能已執行。</li>
+<li>依第 2 節重新執行 <code>build_entries.py</code> 及 <code>--check</code>，發行對應 <code>dist</code> 內容。首次用 Existing Azure Pipelines YAML file 選 <code>/pipelines/&lt;系統&gt;/windows-services.yml</code>。日後調整順序也要重新產生並發行。</li>
+<li>首次選單台 VM 與「僅檢查服務狀態」，從記錄核對啟動順序。專用入口不提供手填服務名稱。若需限制可操作的服務，只授權專用入口使用該 Environment，並保護 YAML 分支與服務帳號權限。</li>
+</ul>
+<h3 id="ado-shared-cicd--通用手動入口">通用手動入口</h3>
 <p>用 Existing Azure Pipelines YAML file 建立 <code>/azure-pipelines-windows-services.yml</code>，授權目標 Environment。每台 VM 會簽出 CICD-Automation，使用 <code>templates/windows-services.yml</code> 與 <code>scripts/Invoke-WindowsServices.ps1</code>，無須連 GitLab。更新時一併發行這三個檔案和 <code>release.json</code>。</p>
-<p>先選 SIT 單台 VM，使用 <code>Get-Service | Select-Object Name, DisplayName, Status</code> 查詢。填入 <strong>Name</strong> 欄，永遠按啟動順序排列，例如 <code>WAS,W3SVC</code>。每台 VM 都使用同一份清單，預設逐台執行。每台 VM 各自預檢，並行中的其他 VM 不會因某台失敗立即停止。</p>
+<p>先選 SIT 單台 VM，使用 <code>Get-Service | Select-Object Name, DisplayName, Status</code> 查詢。填入 <strong>Name</strong> 欄，永遠按啟動順序排列，例如 <code>WAS,W3SVC</code>。每台 VM 都使用同一份清單。</p>
+<h3 id="ado-shared-cicd--兩種入口共用的操作模式">兩種入口共用的操作模式</h3>
+<p>每台 VM 各自預檢，預設逐台執行。並行中的其他 VM 不會因某台失敗立即停止。</p>
 <div class="table" tabindex="0"><table>
 <thead>
 <tr>

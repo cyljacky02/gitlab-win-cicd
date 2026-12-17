@@ -1,5 +1,11 @@
 poolName: Default
 agentName: BUILD-PROD-01
+windowsServices:
+  System-B-PROD-DC1:
+    vms:
+      B-AP01: [SystemB-Core, SystemB-API]
+      B-WORKER01: [SystemB-Core, SystemB-Worker]
+  System-B-PROD-DC2: [SystemB-Core, SystemB-API]
 environments:
   prod: [System-B-PROD-DC1, System-B-PROD-DC2]
 repositories:

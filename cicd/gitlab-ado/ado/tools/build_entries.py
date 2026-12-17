@@ -159,6 +159,46 @@ def system_entries(root, profile, system, config):
     return files
 
 
+def service_list(names):
+    if (not isinstance(names, list) or not names or
+            not all(literal(n) and re.fullmatch(r'[\w][\w. $()@-]{0,255}', n) for n in names) or
+            len({n.casefold() for n in names}) != len(names)):
+        raise ValueError('Expected ordered, unique Windows service names')
+    return ','.join(names)
+
+
+def service_entry(root, settings, environments):
+    if isinstance(settings, list):
+        settings = {name: settings for name in environments}
+    if not isinstance(settings, dict) or not settings or not settings.keys() <= set(environments):
+        raise ValueError('windowsServices must reference configured environments')
+    entry = yaml.safe_load((root / 'azure-pipelines-windows-services.yml').read_bytes())
+    fields = {p['name']: p for p in entry['parameters']}
+    fields['environmentName'].update(displayName='服務環境與機房', values=list(settings), default=next(iter(settings)))
+    entry['parameters'].remove(fields['serviceNames'])
+    job = entry['jobs'][0]
+    del job["${{ if contains(parameters.serviceNames, '$(') }}"]
+    step = job['strategy']['rolling']['deploy']['steps'][-1]
+    step['template'] = '../../' + step['template']
+    params = step['parameters']
+    del params['serviceNames']
+    for name, plan in settings.items():
+        if isinstance(plan, list):
+            plan = {'default': plan}
+        if not isinstance(plan, dict) or not plan or set(plan) - {'default', 'vms'}:
+            raise ValueError(f'{name}: expected a service list or default/vms')
+        vms = plan.get('vms', {})
+        if (not isinstance(vms, dict) or ('vms' in plan and not vms) or
+                not all(literal(vm) and vm != '-' for vm in vms) or
+                len({vm.casefold() for vm in vms}) != len(vms)):
+            raise ValueError(f'{name}: invalid or duplicate VM resource names')
+        data = {'environment': name, 'default': service_list(plan['default']) if 'default' in plan else None,
+                'vms': {vm: service_list(names) for vm, names in vms.items()}}
+        condition = "${{ if eq(parameters.environmentName, '" + name.replace("'", "''") + "') }}"
+        params[condition] = {'servicePlan': json.dumps(data, ensure_ascii=False)}
+    return entry
+
+
 def package(root, profile):
     files = {name: (root / name).read_bytes() for name in SHARED}
     configs = root / 'configs' / profile
@@ -170,11 +210,16 @@ def package(root, profile):
             raise ValueError(f'Invalid application ID: {source.stem}')
         try:
             config = yaml.safe_load(source.read_text(encoding='utf-8-sig'))
-            if isinstance(config, dict) and 'repositories' in config:
-                files.update(system_entries(root, profile, source.stem, config))
+            delivery = {k: v for k, v in config.items() if k != 'windowsServices'} if isinstance(config, dict) else config
+            if isinstance(delivery, dict) and 'repositories' in delivery:
+                files.update(system_entries(root, profile, source.stem, delivery))
             else:
-                entry = render(root, config, profile)
+                entry = render(root, delivery, profile)
                 files[f'pipelines/{source.stem}/file-delivery.yml'] = entry_bytes(entry, profile)
+            if 'windowsServices' in config:
+                environments = [name for group in config['environments'].values() for name in group]
+                services = service_entry(root, config['windowsServices'], environments)
+                files[f'pipelines/{source.stem}/windows-services.yml'] = entry_bytes(services, profile)
         except (ValueError, yaml.YAMLError) as exc:
             raise ValueError(f'{source}: {exc}') from exc
         # Re-serialize only validated settings, leaving local comments behind.

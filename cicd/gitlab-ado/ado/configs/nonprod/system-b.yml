@@ -1,5 +1,12 @@
 poolName: Default
 agentName: BUILD-NONPROD-01
+windowsServices:
+  System-B-SIT-DC1:
+    default: [SystemB-Core, SystemB-API]
+    vms:
+      B-WORKER01: [SystemB-Core, SystemB-Worker]
+  System-B-SIT-DC2: [SystemB-Core, SystemB-API]
+  System-B-UAT-DC1: [SystemB-Core, SystemB-API, SystemB-Worker]
 environments:
   sit: [System-B-SIT-DC1, System-B-SIT-DC2]
   uat: [System-B-UAT-DC1]

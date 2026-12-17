@@ -1,6 +1,7 @@
 parameters:
   - { name: operation, type: string }
-  - { name: serviceNames, type: string }
+  - { name: serviceNames, type: string, default: '-' }
+  - { name: servicePlan, type: string, default: '-' }
   - { name: confirmed, type: boolean }
   - { name: missingPolicy, type: string }
   - { name: waitSeconds, type: string }
@@ -11,6 +12,7 @@ steps:
     displayName: ${{ parameters.operation }}（預檢、執行、驗證及上傳報告）
     env:
       SERVICE_MODE: ${{ parameters.operation }}
+      SERVICE_PLAN: ${{ parameters.servicePlan }}
       SERVICE_NAMES: ${{ parameters.serviceNames }}
       SERVICE_CONFIRMED: '${{ parameters.confirmed }}'
       SERVICE_MISSING: ${{ parameters.missingPolicy }}
@@ -23,8 +25,19 @@ steps:
         $ErrorActionPreference = 'Stop'
         [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
         $folder = Join-Path $env:AGENT_TEMPDIRECTORY ([guid]::NewGuid().ToString())
+        $names = $env:SERVICE_NAMES
+        if ($env:SERVICE_PLAN -ne '-') {
+          $plan = ConvertFrom-Json -InputObject $env:SERVICE_PLAN
+          $resource = $env:ENVIRONMENT_RESOURCENAME
+          if (!$resource -or $env:ENVIRONMENT_NAME -ne $plan.environment) { throw '無法核對環境或 VM 資源名稱。' }
+          $override = $plan.vms.PSObject.Properties[$resource]
+          $names = $plan.default
+          if ($override) { $names = $override.Value }
+          if (!$names) { throw "VM $resource 未設定服務清單，已中止。" }
+          Write-Host "[$resource] 啟動順序 $names"
+        }
         try {
-          & .\scripts\Invoke-WindowsServices.ps1 -Names $env:SERVICE_NAMES -Mode $env:SERVICE_MODE `
+          & .\scripts\Invoke-WindowsServices.ps1 -Names $names -Mode $env:SERVICE_MODE `
             -Confirmed:([bool]::Parse($env:SERVICE_CONFIRMED)) -MissingPolicy $env:SERVICE_MISSING `
             -TimeoutSeconds $env:SERVICE_TIMEOUT -StableSeconds $env:SERVICE_STABLE -ReportDirectory $folder
         } finally {

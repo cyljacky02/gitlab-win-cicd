@@ -89,9 +89,41 @@ dist/
 
 ## 4　管理 Windows 服務
 
+### 從 config 產生專案專用入口
+
+在維護端 `configs/nonprod/<系統>.yml` 或 `configs/prod/<系統>.yml` 最外層加入 `windowsServices`，與 `environments` 同層。多 Repo 系統共用一條服務管線。省略此欄位就不產生服務入口。
+
+所有環境及 VM 共用同一份啟動順序時，直接填清單。
+
+```yaml
+windowsServices: [ERP-Core, ERP-API, ERP-Worker]
+```
+
+若不同機房或 VM 執行的服務不同，改用下列格式。環境名稱須已列在 `environments`。請用 Windows 服務的 `Name` 與 ADO Environment 內的 VM 資源名稱替換範例值。
+
+```yaml
+windowsServices:
+  System-B-SIT-DC1:
+    default: [SystemB-Core, SystemB-API]
+    vms:
+      B-WORKER01: [SystemB-Core, SystemB-Worker]
+  System-B-UAT-DC1: [SystemB-Core, SystemB-API, SystemB-Worker]
+```
+
+- 下拉選單只列出 `windowsServices` 指定的環境。範例中 B-WORKER01 使用 Core、Worker，該 SIT 機房其餘 VM 使用 Core、API。VM 清單會完整取代 `default`。
+- 只填 `vms` 並省略 `default` 時，未列名的 VM 會在變更服務前失敗。選全部或標籤時仍會派送到符合條件的 VM，其他 VM 可能已執行。
+- 依第 2 節重新執行 `build_entries.py` 及 `--check`，發行對應 `dist` 內容。首次用 Existing Azure Pipelines YAML file 選 `/pipelines/<系統>/windows-services.yml`。日後調整順序也要重新產生並發行。
+- 首次選單台 VM 與「僅檢查服務狀態」，從記錄核對啟動順序。專用入口不提供手填服務名稱。若需限制可操作的服務，只授權專用入口使用該 Environment，並保護 YAML 分支與服務帳號權限。
+
+### 通用手動入口
+
 用 Existing Azure Pipelines YAML file 建立 `/azure-pipelines-windows-services.yml`，授權目標 Environment。每台 VM 會簽出 CICD-Automation，使用 `templates/windows-services.yml` 與 `scripts/Invoke-WindowsServices.ps1`，無須連 GitLab。更新時一併發行這三個檔案和 `release.json`。
 
-先選 SIT 單台 VM，使用 `Get-Service | Select-Object Name, DisplayName, Status` 查詢。填入 **Name** 欄，永遠按啟動順序排列，例如 `WAS,W3SVC`。每台 VM 都使用同一份清單，預設逐台執行。每台 VM 各自預檢，並行中的其他 VM 不會因某台失敗立即停止。
+先選 SIT 單台 VM，使用 `Get-Service | Select-Object Name, DisplayName, Status` 查詢。填入 **Name** 欄，永遠按啟動順序排列，例如 `WAS,W3SVC`。每台 VM 都使用同一份清單。
+
+### 兩種入口共用的操作模式
+
+每台 VM 各自預檢，預設逐台執行。並行中的其他 VM 不會因某台失敗立即停止。
 
 | 操作模式 | 每台 VM 的處理方式 |
 |---|---|

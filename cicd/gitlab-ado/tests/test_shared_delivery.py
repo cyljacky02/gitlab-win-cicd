@@ -41,7 +41,7 @@ class SharedDeliveryTests(unittest.TestCase):
             service = yaml.safe_load((folder / 'azure-pipelines-windows-services.yml').read_bytes())
             steps = service['jobs'][0]['strategy']['rolling']['deploy']['steps']
             template = yaml.safe_load((folder / steps[-1]['template']).read_bytes())
-            self.assertEqual(set(steps[-1]['parameters']), {p['name'] for p in template['parameters']})
+            self.assertEqual(set(steps[-1]['parameters']) | {'servicePlan'}, {p['name'] for p in template['parameters']})
             self.assertIn('azure-pipelines-windows-services.yml', shared[profile])
             entry = yaml.safe_load((folder / self.entry).read_bytes())
             fields = {p['name']: p for p in entry['parameters']}
@@ -189,6 +189,72 @@ class SharedDeliveryTests(unittest.TestCase):
                 config['allowInsecureHttp'] = flag
             if flag is True:
                 config['repositoryUrl'] = 'http://user@gitlab.invalid/team/app.git'
+            self.config.write_text(yaml.safe_dump(config), encoding='utf8')
+            self.generate(success=False)
+
+    def test_service_entries(self):
+        self.generate()
+        for profile in ('nonprod', 'prod'):
+            for system in ('project-a', 'system-b'):
+                folder = self.dist / profile
+                path = folder / 'pipelines' / system / 'windows-services.yml'
+                entry = yaml.safe_load(path.read_bytes())
+                fields = {p['name']: p for p in entry['parameters']}
+                self.assertNotIn('serviceNames', path.read_text(encoding='utf8'))
+                config = yaml.safe_load((folder / 'configs' / (system + '.yml')).read_bytes())
+                settings = config['windowsServices']
+                step = entry['jobs'][0]['strategy']['rolling']['deploy']['steps'][-1]
+                self.assertEqual((path.parent / step['template']).resolve(), folder / 'templates/windows-services.yml')
+                envs = [name for group in config['environments'].values() for name in group]
+                self.assertEqual(fields['environmentName']['values'], envs)
+                for name in envs:
+                    key = "${{ if eq(parameters.environmentName, '" + name + "') }}"
+                    plan = json.loads(step['parameters'][key]['servicePlan'])
+                    self.assertEqual(plan['environment'], name)
+                    group = settings if isinstance(settings, list) else settings[name]
+                    if isinstance(group, list):
+                        self.assertEqual(plan['default'], ','.join(group))
+                    else:
+                        self.assertEqual(plan['default'], ','.join(group.get('default', [])) or None)
+                        self.assertEqual(plan['vms'], {k: ','.join(v) for k, v in group['vms'].items()})
+
+    @unittest.skipUnless(shutil.which('powershell'), 'Requires Windows PowerShell')
+    def test_vm_service_selection(self):
+        import base64
+        import os
+        self.generate()
+        for profile, index, vm, expected in [
+                ('nonprod', 0, 'b-worker01', 'SystemB-Core,SystemB-Worker'),
+                ('nonprod', 0, 'OTHER', 'SystemB-Core,SystemB-API'),
+                ('prod', 0, 'OTHER', None),
+                ('prod', 0, 'B-AP01', 'SystemB-Core,SystemB-API'),
+                ('nonprod', 1, 'DC2', 'SystemB-Core,SystemB-API')]:
+            folder = self.dist / profile
+            entry = yaml.safe_load((folder / 'pipelines/system-b/windows-services.yml').read_bytes())
+            params = entry['jobs'][0]['strategy']['rolling']['deploy']['steps'][-1]['parameters']
+            plan = [v['servicePlan'] for v in params.values() if isinstance(v, dict)][index]
+            step = yaml.safe_load((folder / 'templates/windows-services.yml').read_bytes())['steps'][0]
+            script = step['inputs']['script'].split('try {')[0] + 'Write-Output $names'
+            env = dict(os.environ, ENVIRONMENT_NAME=json.loads(plan)['environment'],
+                       ENVIRONMENT_RESOURCENAME=vm, SERVICE_PLAN=plan, AGENT_TEMPDIRECTORY=str(folder))
+            result = subprocess.run(['powershell', '-NoProfile', '-OutputFormat', 'Text', '-EncodedCommand',
+                                     base64.b64encode(script.encode('utf-16-le')).decode()], env=env, capture_output=True)
+            if expected:
+                self.assertEqual(result.returncode, 0, result.stderr.decode(errors='replace'))
+                self.assertEqual(result.stdout.decode().splitlines()[-1], expected)
+            else:
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('未設定服務清單', result.stderr.decode(errors='replace'))
+
+    def test_optional_service_settings(self):
+        config = yaml.safe_load(self.config.read_bytes())
+        config.pop('windowsServices')
+        self.config.write_text(yaml.safe_dump(config), encoding='utf8')
+        self.generate()
+        self.assertFalse((self.dist / 'nonprod/pipelines/project-a/windows-services.yml').exists())
+        for bad in ([], ['A','a'], ['*'], ['$(secret)'], {'unknown': ['A']},
+                    {'Project-A-SIT-DC1': {'vms': {'VM1': []}}}):
+            config['windowsServices'] = bad
             self.config.write_text(yaml.safe_dump(config), encoding='utf8')
             self.generate(success=False)
 
