@@ -44,7 +44,7 @@ function New-GitLabSourcePackage {
     $tree = Invoke-SourceGit @gitArgs -Arguments @('ls-tree', '-rz', '--full-tree', 'HEAD')
     $entries = @($tree.Split([char]0) | Where-Object { $_.Length -gt 0 })
     $prefixLength = 0
-    if ($SelectedPath) {
+    if ($SelectedPath -and $SelectedPath -cne '.') {
         if ($SelectedPath -match '[\x00-\x1f\\:"<>|?*]' -or
             @($SelectedPath.Split('/') | Where-Object { $_ -in @('', '.', '..', '.git') }).Count) {
             throw 'Use an exact repository-relative path with / and no trailing slash.'

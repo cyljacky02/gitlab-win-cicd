@@ -25,7 +25,7 @@ function Expand-SelectedDelivery {
             if ($archive.Entries.Count -ne $FileCount -or $FileCount -lt 1) { throw 'Invalid ZIP file count.' }
             foreach ($entry in $archive.Entries) {
                 $parts = $entry.FullName.Split('/')
-                if ($parts[0] -cne $root -or $entry.FullName -match '[\x00-\x1f\\:"<>|?*]' -or
+                if (($SelectedPath -cne '.' -and $parts[0] -cne $root) -or $entry.FullName -match '[\x00-\x1f\\:"<>|?*]' -or
                     @($parts | Where-Object { $_ -in @('', '.', '..', '.git') -or $_ -match '[. ]$|^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\.|$)' }).Count) {
                     throw 'Unexpected ZIP entry path.'
                 }

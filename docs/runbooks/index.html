@@ -269,6 +269,7 @@ python tools/build_entries.py --check
 </table></div>
 <p>使用獨立入口時，GitLab 分支填短名，省略 <code>refs/heads/</code>。<code>LATEST</code> 以打包階段實際抓到的分支最新提交為準，所有 VM 共用該版本。GitLab 來源分支、Azure Repos 的 YAML 分支和交付環境可分別選擇。使用 <code>production</code> 時仍須核對目標環境，預設為 <code>SIT-DC1</code>。</p>
 <p>若要一次交付給同一環境的 7 台 VM，請先核對 Resources 名單。選 <code>環境內全部 VM</code>，VM 資源名稱和 VM 標籤都保留 <code>-</code>。同時交付上限可選 <code>1</code>、<code>2</code>、<code>3</code>、<code>5</code>、<code>7</code> 或 <code>100%</code>。上限只控制每批數量，環境內若有第 8 台也會收到。只送指定 7 台請用專屬標籤。每台 VM 的服務帳號都需要目的目錄的寫入權限。</p>
+<p><strong>要交付整個 Repo，請在「GitLab 檔案或目錄」填一個半形句點 <code>.</code></strong>。ZIP 會保留該版本所有 Git 追蹤的一般檔案及原有目錄結構，不含 <code>.git</code> 和歷史紀錄。聯合交付時，每個勾選的 Repo 都可以分別填 <code>.</code>。若使用舊版腳本，請先更新 Azure Repos 裡的 <code>scripts/New-GitLabSourcePackage.ps1</code> 和 <code>scripts/Copy-GitLabSourcePackage.ps1</code>。</p>
 <h2 id="ado-manual-vm-delivery--4核對結果與重跑">4　核對結果與重跑</h2>
 <ul>
 <li><strong>Package</strong> 在取碼 Agent 抓取指定分支、驗證 SHA 並 checkout。<code>sourcePath</code> 限制 ZIP 內容，取碼仍會下載該分支歷史。使用 repo 相對路徑、大小寫相符、斜線 <code>/</code>、結尾不加 <code>/</code>。資料夾會保留本身名稱及其下所有 Git 追蹤的普通檔案與子目錄。找不到檔案、遇到 symlink、submodule 或 LFS pointer 時會失敗。</li>

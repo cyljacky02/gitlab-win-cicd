@@ -65,6 +65,8 @@ azure-pipelines-manual-file-delivery.yml
 
 若要一次交付給同一環境的 7 台 VM，請先核對 Resources 名單。選 `環境內全部 VM`，VM 資源名稱和 VM 標籤都保留 `-`。同時交付上限可選 `1`、`2`、`3`、`5`、`7` 或 `100%`。上限只控制每批數量，環境內若有第 8 台也會收到。只送指定 7 台請用專屬標籤。每台 VM 的服務帳號都需要目的目錄的寫入權限。
 
+**要交付整個 Repo，請在「GitLab 檔案或目錄」填一個半形句點 `.`**。ZIP 會保留該版本所有 Git 追蹤的一般檔案及原有目錄結構，不含 `.git` 和歷史紀錄。聯合交付時，每個勾選的 Repo 都可以分別填 `.`。若使用舊版腳本，請先更新 Azure Repos 裡的 `scripts/New-GitLabSourcePackage.ps1` 和 `scripts/Copy-GitLabSourcePackage.ps1`。
+
 ## 4　核對結果與重跑
 
 - **Package** 在取碼 Agent 抓取指定分支、驗證 SHA 並 checkout。`sourcePath` 限制 ZIP 內容，取碼仍會下載該分支歷史。使用 repo 相對路徑、大小寫相符、斜線 `/`、結尾不加 `/`。資料夾會保留本身名稱及其下所有 Git 追蹤的普通檔案與子目錄。找不到檔案、遇到 symlink、submodule 或 LFS pointer 時會失敗。

@@ -11,7 +11,7 @@ parameters:
     type: string
     default: LATEST
   - name: sourcePath
-    displayName: GitLab 檔案或目錄（相對於儲存庫根目錄，例如 release/config）
+    displayName: GitLab 檔案或目錄（整個 Repo 請填半形句點 .，指定路徑例如 release/config）
     type: string
   - name: environmentName
     displayName: 交付環境與機房
