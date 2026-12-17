@@ -10,6 +10,7 @@ from markdown_it import MarkdownIt
 ROOT = Path(__file__).resolve().parent
 GROUPS = {
     '現場操作': {
+        'ado-shared-cicd': '多應用程式共用 CI/CD',
         'ado-manual-vm-delivery': '手動交付 GitLab 檔案',
         'gitlab-ado-project-vm-quickstart': '專案設定與 VM 驗收',
     },

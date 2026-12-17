@@ -32,6 +32,8 @@
 
 在[取碼指南步驟 1、2、4](gitlab-ado-from-scratch.md)確認 GitLab `read_repository` Deploy Token、取碼 Agent 和 ADO Library 的 `GITLAB_GIT_USERNAME`、secret `GITLAB_GIT_TOKEN`。已有 Variable Group 可直接沿用。手動交付內含取碼工作，可直接建以下 Pipeline。
 
+使用[雙 Server 發行工具](ado-shared-cicd.md)時，請直接使用產生的 `/pipelines/<應用程式>/file-delivery.yml`。選擇環境後，SIT 使用專案設定的 `master` 或 `main`，UAT 使用 `pre-production`，正式環境使用 `production`。可跳過以下手動複製與編輯入口的步驟，表格中的 GitLab 來源分支欄位只適用於獨立入口。
+
 從 [ado 目錄](../../cicd/gitlab-ado/ado/) 複製以下五個檔案至受控的 Azure Repos 根目錄，保留相對路徑。原有其他流程若共用腳本，先在測試分支驗證。
 
 ```text
@@ -59,7 +61,7 @@ azure-pipelines-manual-file-delivery.yml
 | VM 目的目錄 `destination` | `D:\Delivery` | `D:\Delivery` |
 | 解壓縮 `extract` | 不勾選 | 勾選 |
 
-GitLab 分支填短名，省略 `refs/heads/`。`LATEST` 以打包階段實際抓到的分支最新提交為準，所有 VM 共用該版本。GitLab 來源分支、Azure Repos 的 YAML 分支和交付環境可分別選擇。使用 `production` 時仍須核對目標環境，預設為 `SIT-DC1`。
+使用獨立入口時，GitLab 分支填短名，省略 `refs/heads/`。`LATEST` 以打包階段實際抓到的分支最新提交為準，所有 VM 共用該版本。GitLab 來源分支、Azure Repos 的 YAML 分支和交付環境可分別選擇。使用 `production` 時仍須核對目標環境，預設為 `SIT-DC1`。
 
 若要一次交付給同一環境的 7 台 VM，請先核對 Resources 名單。選 `環境內全部 VM`，VM 資源名稱和 VM 標籤都保留 `-`。同時交付上限可選 `1`、`2`、`3`、`5`、`7` 或 `100%`。上限只控制每批數量，環境內若有第 8 台也會收到。只送指定 7 台請用專屬標籤。每台 VM 的服務帳號都需要目的目錄的寫入權限。
 

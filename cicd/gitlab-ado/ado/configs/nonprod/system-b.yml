@@ -1,0 +1,21 @@
+poolName: Default
+agentName: BUILD-NONPROD-01
+environments:
+  sit: [System-B-SIT-DC1, System-B-SIT-DC2]
+  uat: [System-B-UAT-DC1]
+repositories:
+  - name: B-Web
+    repositoryUrl: https://gitlab.example/team/b-web.git
+    variableGroup: GitLab-B-Web
+    sitBranch: main
+    destinations: ['D:\Delivery\System-B\Web']
+  - name: B-API
+    repositoryUrl: https://gitlab.example/team/b-api.git
+    variableGroup: GitLab-B-API
+    sitBranch: master
+    destinations: ['D:\Delivery\System-B\API']
+  - name: B-Batch
+    repositoryUrl: https://gitlab.example/team/b-batch.git
+    variableGroup: GitLab-B-Batch
+    sitBranch: main
+    destinations: ['D:\Delivery\System-B\Batch']

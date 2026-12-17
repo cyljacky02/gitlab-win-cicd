@@ -1,0 +1,122 @@
+parameters:
+  - { name: poolName, type: string }
+  - { name: agentName, type: string }
+  - { name: repositories, type: object }
+  - { name: environmentName, type: string }
+  - name: targetMode
+    type: string
+    default: 指定單台 VM
+    values: [指定單台 VM, 環境內全部 VM, 依標籤篩選]
+  - { name: vmName, type: string }
+  - { name: tags, type: string, default: '-' }
+  - { name: maxParallel, type: string, default: '1', values: ['1', '2', '3', '5', '7', '100%'] }
+  - { name: extract, type: boolean }
+
+stages:
+  - stage: Package
+    displayName: 取碼與打包
+    jobs:
+      - ${{ if eq(length(parameters.repositories), 0) }}:
+        - ERROR_請至少勾選一個儲存庫: true
+      - ${{ each repo in parameters.repositories }}:
+        - job: Package_${{ repo.id }}
+          displayName: 打包 ${{ repo.name }}
+          pool:
+            name: ${{ parameters.poolName }}
+            demands:
+              - Agent.Name -equals ${{ parameters.agentName }}
+          variables:
+            - group: ${{ repo.variableGroup }}
+          workspace:
+            clean: all
+          steps:
+            - checkout: self
+              persistCredentials: false
+            - task: PowerShell@2
+              name: PackageFiles
+              displayName: 驗證 GitLab 版本、打包指定檔案或目錄並上傳
+              env:
+                SOURCE_REPOSITORY_URL: ${{ repo.repositoryUrl }}
+                SOURCE_REF: ${{ repo.sourceRef }}
+                EXPECTED_COMMIT_SHA: ${{ repo.gitlabCommitSha }}
+                SELECTED_PATH: ${{ repo.sourcePath }}
+                ARTIFACT_NAME: ${{ repo.artifact }}
+                GITLAB_GIT_USERNAME: $(GITLAB_GIT_USERNAME)
+                GITLAB_GIT_TOKEN: $(GITLAB_GIT_TOKEN)
+              inputs:
+                targetType: inline
+                script: |
+                  $ErrorActionPreference = 'Stop'
+                  if ([string]::IsNullOrWhiteSpace($env:SELECTED_PATH) -or $env:SELECTED_PATH -eq '-') { throw '請填寫 GitLab 檔案或目錄的相對路徑。' }
+                  $source = Join-Path $env:PIPELINE_WORKSPACE 'gitlab-source'
+                  $evidence = Join-Path $env:BUILD_ARTIFACTSTAGINGDIRECTORY 'source-provenance'
+                  $package = Join-Path $env:BUILD_ARTIFACTSTAGINGDIRECTORY $env:ARTIFACT_NAME
+                  & .\scripts\Get-GitLabSource.ps1 -OutputDirectory $source -EvidenceDirectory $evidence -AllowLatest
+                  $record = [IO.File]::ReadAllText((Join-Path $evidence 'source-provenance.json')) | ConvertFrom-Json
+                  $sha = $record.gitlabCommitSha
+                  if ($sha -cnotmatch '\A[0-9a-f]{40}\z' -or ($env:EXPECTED_COMMIT_SHA -ne 'LATEST' -and $env:EXPECTED_COMMIT_SHA -ne $sha)) { throw 'GitLab 版本驗證失敗。' }
+                  & .\scripts\New-GitLabSourcePackage.ps1 -SourceDirectory $source -ProvenanceDirectory $evidence -PackageDirectory $package -SelectedPath $env:SELECTED_PATH -ExpectedCommitSha $sha
+                  Write-Host "##vso[task.setvariable variable=resolvedSha;isOutput=true]$sha"
+                  $path = $package.Replace('%','%AZP25').Replace(';','%3B').Replace(']','%5D')
+                  Write-Host "##vso[artifact.upload containerfolder=$env:ARTIFACT_NAME;artifactname=$env:ARTIFACT_NAME;]$path"
+
+  - stage: Deliver
+    displayName: 交付至 ${{ parameters.environmentName }}｜${{ parameters.targetMode }}
+    dependsOn: Package
+    condition: succeeded()
+    variables:
+      - ${{ each repo in parameters.repositories }}:
+        - name: sha_${{ repo.id }}
+          value: $[ stageDependencies.Package.Package_${{ repo.id }}.outputs['PackageFiles.resolvedSha'] ]
+    jobs:
+      - deployment: DeliverFiles
+        displayName: 交付本次執行的套件
+        ${{ if and(eq(parameters.targetMode, '指定單台 VM'), or(in(replace(parameters.vmName, ' ', ''), '', '-'), contains(parameters.vmName, '$('))) }}:
+          ERROR_請填寫單台_VM_資源名稱: true
+        ${{ if and(eq(parameters.targetMode, '依標籤篩選'), or(in(replace(replace(parameters.tags, ' ', ''), ',', ''), '', '-'), contains(parameters.tags, '$('))) }}:
+          ERROR_請填寫_VM_標籤: true
+        ${{ if and(ne(parameters.targetMode, '指定單台 VM'), ne(parameters.vmName, '-')) }}:
+          ERROR_請將_VM_資源名稱改回半形減號: true
+        ${{ if and(ne(parameters.targetMode, '依標籤篩選'), ne(parameters.tags, '-')) }}:
+          ERROR_請將_VM_標籤改回半形減號: true
+        environment:
+          name: ${{ parameters.environmentName }}
+          resourceType: virtualMachine
+          ${{ if eq(parameters.targetMode, '指定單台 VM') }}:
+            resourceName: ${{ parameters.vmName }}
+          ${{ if eq(parameters.targetMode, '依標籤篩選') }}:
+            tags: ${{ parameters.tags }}
+        strategy:
+          rolling:
+            maxParallel: ${{ parameters.maxParallel }}
+            deploy:
+              steps:
+                - download: none
+                - checkout: self
+                  persistCredentials: false
+                - ${{ each repo in parameters.repositories }}:
+                  - task: DownloadBuildArtifacts@1
+                    displayName: 下載 ${{ repo.name }} 的 ZIP 與驗證資料
+                    inputs:
+                      buildType: current
+                      downloadType: single
+                      artifactName: ${{ repo.artifact }}
+                      downloadPath: '$(Pipeline.Workspace)/manual-delivery/${{ repo.id }}'
+                      cleanDestinationFolder: true
+                - ${{ each repo in parameters.repositories }}:
+                  - task: PowerShell@2
+                    displayName: 驗證並交付 ${{ repo.name }} 至 ${{ repo.destination }}
+                    env:
+                      SOURCE_REPOSITORY_URL: ${{ repo.repositoryUrl }}
+                      SOURCE_REF: ${{ repo.sourceRef }}
+                      EXPECTED_COMMIT_SHA: $(sha_${{ repo.id }})
+                      SELECTED_PATH: ${{ repo.sourcePath }}
+                      DELIVERY_DIRECTORY: ${{ repo.destination }}
+                      EXTRACT_PACKAGE: ${{ parameters.extract }}
+                      ARTIFACT_PATH: manual-delivery/${{ repo.id }}/${{ repo.artifact }}
+                    inputs:
+                      targetType: inline
+                      script: |
+                        $ErrorActionPreference = 'Stop'
+                        $artifact = Join-Path $env:PIPELINE_WORKSPACE $env:ARTIFACT_PATH
+                        & .\scripts\Copy-GitLabSourcePackage.ps1 -ArtifactDirectory $artifact -DestinationDirectory $env:DELIVERY_DIRECTORY -SelectedPath $env:SELECTED_PATH -Extract:([bool]::Parse($env:EXTRACT_PACKAGE))

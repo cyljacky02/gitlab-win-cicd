@@ -6,6 +6,8 @@
 
 維護時編輯 `docs/runbooks/*.md`。首次產生需 Python 3.9 以上，執行 `python -m pip install markdown-it-py beautifulsoup4` 安裝套件。更新文件後在 repo 根目錄執行 `python docs/runbooks/build.py` 重新產生 HTML。
 
+**[兩台 ADO Server 共用一套 CI/CD 工具](../../docs/runbooks/ado-shared-cicd.md)**　在 `cicd/gitlab-ado/ado/` 執行 `python tools/build_entries.py`，從各應用程式設定產生 `dist/nonprod/` 和 `dist/prod/`，分別發行至對應 Azure Repos。
+
 **[先驗 VM，再手動交付 GitLab 檔案](../../docs/runbooks/ado-manual-vm-delivery.md)**　多機房 Environment 配置、azagent Smoke 回傳結果、選單檔或目錄打包與解壓。可先跳過 Webhook。
 
 **[多專案快速設定與驗收](../../docs/runbooks/gitlab-ado-project-vm-quickstart.md)**　新專案從 A 開始，既有專案加 VM 從 C 開始，安裝完 azagent 直接跑 D。附專案與 VM 驗收紀錄表。

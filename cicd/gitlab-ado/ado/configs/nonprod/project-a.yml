@@ -1,0 +1,10 @@
+repositoryUrl: https://gitlab.example/team/project-a.git
+variableGroup: GitLab-Project-A
+poolName: Default
+agentName: BUILD-NONPROD-01
+sitBranch: main
+environments:
+  sit: [Project-A-SIT-DC1]
+  uat: [Project-A-UAT-DC1]
+destinations:
+  - 'D:\Delivery\Project-A'

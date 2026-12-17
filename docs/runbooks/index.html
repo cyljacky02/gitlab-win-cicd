@@ -18,6 +18,7 @@ dialog{width:min(660px,94vw);margin:9vh auto;border:none;padding:18px;border-rad
 <button id="chapters">章節</button><button id="font" aria-label="切換內文字級" title="切換內文字級">字級 ＋</button>
 </div></header>
 <div class="layout"><nav aria-label="全部操作指南"><h2>現場操作</h2>
+<a href="#ado-shared-cicd">多應用程式共用 CI/CD</a>
 <a href="#ado-manual-vm-delivery">手動交付 GitLab 檔案</a>
 <a href="#gitlab-ado-project-vm-quickstart">專案設定與 VM 驗收</a>
 <h2>安裝與串接</h2>
@@ -29,7 +30,113 @@ dialog{width:min(660px,94vw);margin:9vh auto;border:none;padding:18px;border-rad
 <a href="#gitlab-ado-webhook-smoke">Webhook 觸發測試</a>
 <a href="#gitlab-ado-file-delivery">交付完整原始碼 ZIP</a>
 <a href="#gitlab-ado-approval-delivery">核准後交付 ZIP</a></nav>
-<main><noscript>請啟用瀏覽器 JavaScript 以閱讀操作手冊。</noscript><article id="ado-manual-vm-delivery" data-title="手動交付 GitLab 檔案" hidden><div class="crumb">現場操作　 /　 手動交付 GitLab 檔案</div><h1>先驗 VM，再從 ADO 手動交付 GitLab 檔案</h1>
+<main><noscript>請啟用瀏覽器 JavaScript 以閱讀操作手冊。</noscript><article id="ado-shared-cicd" data-title="多應用程式共用 CI/CD" hidden><div class="crumb">現場操作　 /　 多應用程式共用 CI/CD</div><h1>兩台 ADO Server 共用一套 CI/CD 工具</h1>
+<p>應用程式原始碼留在 GitLab。維護端只改一份共用 YAML 與 PowerShell，從同一個已審查的版本產生兩份發行目錄，各自提交到對應 Server 的 Azure Repos。兩台 Server 可以分別安排升級時間，無須互連。</p>
+<div class="table" tabindex="0"><table>
+<thead>
+<tr>
+<th>項目</th>
+<th>SIT / UAT Server</th>
+<th>正式 Server</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ADO Project / Repo</td>
+<td><code>CICD</code> / <code>CICD-Automation</code></td>
+<td><code>CICD</code> / <code>CICD-Automation</code></td>
+</tr>
+<tr>
+<td>維護端設定</td>
+<td><a href="../../cicd/gitlab-ado/ado/configs/nonprod/project-a.yml">configs/nonprod/project-a.yml</a></td>
+<td><a href="../../cicd/gitlab-ado/ado/configs/prod/project-a.yml">configs/prod/project-a.yml</a></td>
+</tr>
+<tr>
+<td>發行來源</td>
+<td><code>dist/nonprod/</code></td>
+<td><code>dist/prod/</code></td>
+</tr>
+<tr>
+<td>GitLab 分支</td>
+<td>SIT 用 <code>master</code> 或 <code>main</code>，UAT 固定 <code>pre-production</code></td>
+<td>固定 <code>production</code></td>
+</tr>
+<tr>
+<td>GitLab 版本</td>
+<td><code>LATEST</code> 或 40 碼 SHA</td>
+<td><code>LATEST</code> 或 40 碼 SHA</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="ado-shared-cicd--1首次設定與新增應用程式">1　首次設定與新增應用程式</h2>
+<ol>
+<li>在每台 Server 選定各自的 Project、Azure Repos、取碼 Agent 和 Environment。已註冊 7 台 VM 的 Project 可沿用原名，保留原有資源與授權。新建同名 Project 不會搬移 Agent。</li>
+<li>從本 repo 的 <a href="../../cicd/gitlab-ado/ado/">ado 目錄</a> 開始。將表中的 <code>project-a.yml</code> 範例替換成現場值。新增 B 時在適用的 <code>configs/nonprod/</code> 或 <code>configs/prod/</code> 複製成 <code>project-b.yml</code>。檔名決定入口路徑，請用英文、數字、連字號或底線。若不使用範例，請移除範例設定以免產生多餘入口。</li>
+<li>每份設定填入 GitLab HTTPS clone URL <code>repositoryUrl</code>、ADO Library 名稱 <code>variableGroup</code>、取碼用 <code>poolName</code> 和 <code>agentName</code>。各 Server 分別建立 <code>GITLAB_GIT_USERNAME</code> 和 secret <code>GITLAB_GIT_TOKEN</code>，使用各自的唯讀 Deploy Token。機密值留在 Library。</li>
+<li>在 NONPROD 設定檔填 <code>sitBranch: main</code> 或 <code>sitBranch: master</code>，依該 GitLab repo 的實際 SIT 分支選一個。將 ADO 環境名稱分別列入 <code>environments.sit</code> 和 <code>environments.uat</code>。PROD 設定檔只填 <code>environments.prod</code>。原有的 <code>branch</code>、<code>allowedBranches</code> 欄位請移除。</li>
+</ol>
+<p>產生的入口會依「交付環境與機房」自動選取 GitLab 分支。<code>LATEST</code> 取該分支最新提交，指定 SHA 時會確認它屬於該分支的提交歷史。Azure Repos 的分支選單仍用來選擇 YAML 版本。</p>
+<p>環境清單預設先列 SIT，再列 UAT。<code>destinations</code> 的第一項為預設目錄，清單內每個目錄都可搭配同份設定內任一環境。請按實際主機歸屬核對分組，工具不會依名稱猜測機房或環境。</p>
+<h2 id="ado-shared-cicd--同一系統有多個-gitlab-repo-時">同一系統有多個 GitLab Repo 時</h2>
+<p>同一批 VM 可以共用 <code>System-B-SIT-DC1</code> 這類 Environment。參考 <a href="../../cicd/gitlab-ado/ado/configs/nonprod/system-b.yml">NONPROD 系統設定</a> 和 <a href="../../cicd/gitlab-ado/ado/configs/prod/system-b.yml">PROD 系統設定</a>。每個系統共用 <code>poolName</code>、<code>agentName</code> 和 <code>environments</code>。<code>repositories</code> 清單內每個 Repo 各填 <code>name</code>、<code>repositoryUrl</code>、<code>variableGroup</code>、<code>destinations</code>，測試端另填各自的 <code>sitBranch</code>。每個 Repo 使用不同的目的目錄，避免同一 Run 解壓到同名資料夾。既有單一 Repo 設定可繼續使用。</p>
+<p>產生後，System-B 範例會有四個入口。在 ADO 的 <code>System-B</code> 資料夾中，按需將各入口建立為獨立的 Pipeline 定義。</p>
+<div class="table" tabindex="0"><table>
+<thead>
+<tr>
+<th>用途</th>
+<th>Azure Repos YAML 路徑</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>單獨交付 Web</td>
+<td><code>/pipelines/system-b/B-Web/file-delivery.yml</code></td>
+</tr>
+<tr>
+<td>單獨交付 API</td>
+<td><code>/pipelines/system-b/B-API/file-delivery.yml</code></td>
+</tr>
+<tr>
+<td>單獨交付 Batch</td>
+<td><code>/pipelines/system-b/B-Batch/file-delivery.yml</code></td>
+</tr>
+<tr>
+<td>勾選多個 Repo 一起交付</td>
+<td><code>/pipelines/system-b/system-delivery.yml</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>各 Repo 的 Variable Group 分別授權給自己的獨立入口及聯合入口。另核對聯合入口的執行人員、取碼 pool 和 Environment 授權。正式端的核准設定仍由 Environment 管理。</p>
+<h3 id="ado-shared-cicd--在-sit-驗收-web-和-api-聯合交付">在 SIT 驗收 Web 和 API 聯合交付</h3>
+<ol>
+<li>執行聯合入口，選 <code>System-B-SIT-DC1</code>、<code>指定單台 VM</code> 和共同接收兩份套件的 VM。第一次先不勾解壓縮。</li>
+<li>勾選 <code>交付 B-Web</code> 和 <code>交付 B-API</code>，各自填入實際存在的來源檔案或目錄，版本可各自選 <code>LATEST</code> 或輸入完整 SHA。<code>B-Batch</code> 保持未勾選，來源路徑可保留 <code>-</code>。未選任何 Repo 時範本會拒絕執行。</li>
+<li>核對 Package 有 Web 和 API 兩個 Job。對照範例，Web 取 <code>main</code>，API 取 <code>master</code>。在 <code>selected-files-B_Web</code> 和 <code>selected-files-B_API</code> 分別核對 <code>source-provenance.json</code>、<code>source-package.json</code> 和 ZIP。兩個 Repo 的 <code>LATEST</code> 會各自在取碼時確定。需要固定發布組合時請逐一指定 SHA。</li>
+<li>全部所選 Repo 打包成功後才進入 Deliver。每台目標 VM 先下載所選套件，再依設定檔順序逐份驗證與交付。檢查 Web 和 API 各自的目的目錄，並確認 Batch 未收到本次 Run 的檔案。</li>
+</ol>
+<p><strong>一次聯合交付共用同一批 VM、平行上限和解壓縮選項。</strong> 如 Web 和 API 要送往不同 VM，請用各自的入口。交付中途出錯時，先前已寫入的檔案會保留，沒有自動復原。請逐台比對 Jobs、Run ID 和檔案，使用獨立入口和原 SHA 補送缺少的套件。已存在的解壓目錄會阻止原 Run 直接覆寫。</p>
+<h2 id="ado-shared-cicd--2產生與驗證發行目錄">2　產生與驗證發行目錄</h2>
+<p>在維護機的 <code>cicd/gitlab-ado/ado/</code> 目錄執行。維護機需 Python 3.9 以上，首次執行可用 <code>python -m pip install PyYAML</code> 安裝依賴。兩台 ADO 和 VM 執行 Pipeline 時無須安裝產生工具。</p>
+<pre><code class="language-powershell">python tools/build_entries.py
+python tools/build_entries.py --check
+</code></pre>
+<p>只更新測試版可執行 <code>python tools/build_entries.py --profile nonprod</code>。只產生正式版則選 <code>--profile prod</code>。單獨驗證時加上相同的 <code>--profile</code>。<code>--check</code> 逐檔比對維護端預期輸出，不連線 ADO。</p>
+<pre><code class="language-text">dist/
+├── nonprod/
+└── prod/
+</code></pre>
+<p>每個發行目錄都包含 <code>azure-pipelines-azagent-smoke.yml</code>、<code>pipelines/&lt;應用程式&gt;/file-delivery.yml</code>、<code>templates/manual-file-delivery.yml</code>、<code>templates/system-delivery.yml</code>、三支共用 PS1、該環境的 <code>configs/</code> 和 <code>release.json</code>。<code>release.json</code> 記錄 profile 及各檔 SHA-256，可比對兩份輸出的共用範本和腳本。請保留維護端的 Git commit 作為版本紀錄。雜湊清單本身不提供簽章或授權。</p>
+<p><code>dist/</code> 為本機產物。修改來源設定後重新產生，已移除的應用程式會從對應發行目錄移除。若輸出內有手動變更，工具會停止覆寫。先將該目錄移到 <code>dist/</code> 外保留，核對並將需要的變更移回來源後再產生。</p>
+<h2 id="ado-shared-cicd--3兩台-ado-分別發行">3　兩台 ADO 分別發行</h2>
+<ol>
+<li>核對 <code>release.json</code> 的 <code>profile</code>。先把 <code>dist/nonprod/</code> <strong>裡面的內容</strong>放到 SIT/UAT Azure Repos 根目錄，保留各層相對路徑。確認差異，特別注意已退休的入口是否仍留在 Azure Repos。透過 PR 提交，保留現有無關檔案。</li>
+<li>首次進入 <strong>Pipelines → New pipeline → Azure Repos Git → Existing Azure Pipelines YAML file</strong>。共用驗測選 <code>/azure-pipelines-azagent-smoke.yml</code>，每個應用程式另選 <code>/pipelines/project-a/file-delivery.yml</code> 等入口。以後 Repo 和 YAML 路徑維持不變即可沿用既有定義。若舊定義指向根目錄的 <code>/azure-pipelines-manual-file-delivery.yml</code>，首次需改到應用程式入口。</li>
+<li>在 Library、取碼 pool 及 Environment 只授權對應 Pipeline。依<a href="#ado-manual-vm-delivery">手動交付與 VM 驗收</a>先測 SIT 單台，再驗 UAT。共用主機時注意「環境內全部 VM」會涵蓋其他應用程式的主機，標籤只提供篩選功能。</li>
+<li>測試通過後，核對同版 <code>dist/prod/</code> 的共用檔案雜湊，將其內容透過正式端 PR 發行。正式環境請在 <strong>Pipelines → Environments → 目標環境 → Approvals and checks</strong> 設置核准群組並禁止自行核准。另確認 Pipeline permissions、允許執行的 Azure Repos 分支、Agent 服務帳號與目錄權限。正式端若無 Smoke 需求，無須授權 Smoke 使用正式 Environment。</li>
+<li>正式交付前核對本次 <code>selected-files</code> 的來源 SHA、套件與目標範圍。兩台 Server 各自抓取 GitLab 並打包，工具版本相同也無法保證不同 GitLab 分支的應用程式內容相同。</li>
+</ol>
+</article>
+<article id="ado-manual-vm-delivery" data-title="手動交付 GitLab 檔案" hidden><div class="crumb">現場操作　 /　 手動交付 GitLab 檔案</div><h1>先驗 VM，再從 ADO 手動交付 GitLab 檔案</h1>
 <p>先完成一台 SIT VM 的 Smoke，再設定取碼。兩支 Pipeline 都由 ADO <strong>Run pipeline</strong> 啟動。這條路徑不需要 GitLab Webhook、ADO 排程用 PAT 或 GitLab Runner。既有 webhook 若仍指向舊流程，新增這兩支 Pipeline 不會停掉舊流程。</p>
 <h2 id="ado-manual-vm-delivery--1依機房配置-environment">1　依機房配置 Environment</h2>
 <p>同一 ADO Project 內，若各機房分別維護、核准或查閱部署紀錄，建議以環境加機房命名。先建實際有 VM 的組合即可。</p>
@@ -79,6 +186,7 @@ dialog{width:min(660px,94vw);margin:9vh auto;border:none;padding:18px;border-rad
 <p>驗收時對照 Resources 名單、Jobs 狀態與每台的 TXT。批次失敗可能讓後續主機尚未執行。Retry stage 會重跑整個選取範圍，單台補測請用新 Run 選 <code>指定單台 VM</code>。詳見<a href="#gitlab-ado-project-vm-quickstart">驗收參數和排查</a>。</p>
 <h2 id="ado-manual-vm-delivery--3建立手動交付-pipeline">3　建立手動交付 Pipeline</h2>
 <p>在<a href="#gitlab-ado-from-scratch">取碼指南步驟 1、2、4</a>確認 GitLab <code>read_repository</code> Deploy Token、取碼 Agent 和 ADO Library 的 <code>GITLAB_GIT_USERNAME</code>、secret <code>GITLAB_GIT_TOKEN</code>。已有 Variable Group 可直接沿用。手動交付內含取碼工作，可直接建以下 Pipeline。</p>
+<p>使用<a href="#ado-shared-cicd">雙 Server 發行工具</a>時，請直接使用產生的 <code>/pipelines/&lt;應用程式&gt;/file-delivery.yml</code>。選擇環境後，SIT 使用專案設定的 <code>master</code> 或 <code>main</code>，UAT 使用 <code>pre-production</code>，正式環境使用 <code>production</code>。可跳過以下手動複製與編輯入口的步驟，表格中的 GitLab 來源分支欄位只適用於獨立入口。</p>
 <p>從 <a href="../../cicd/gitlab-ado/ado/">ado 目錄</a> 複製以下五個檔案至受控的 Azure Repos 根目錄，保留相對路徑。原有其他流程若共用腳本，先在測試分支驗證。</p>
 <pre><code class="language-text">azure-pipelines-manual-file-delivery.yml
  templates/manual-file-delivery.yml
@@ -152,7 +260,7 @@ dialog{width:min(660px,94vw);margin:9vh auto;border:none;padding:18px;border-rad
 </tr>
 </tbody>
 </table></div>
-<p>GitLab 分支填短名，省略 <code>refs/heads/</code>。<code>LATEST</code> 以打包階段實際抓到的分支最新提交為準，所有 VM 共用該版本。GitLab 來源分支、Azure Repos 的 YAML 分支和交付環境可分別選擇。使用 <code>production</code> 時仍須核對目標環境，預設為 <code>SIT-DC1</code>。</p>
+<p>使用獨立入口時，GitLab 分支填短名，省略 <code>refs/heads/</code>。<code>LATEST</code> 以打包階段實際抓到的分支最新提交為準，所有 VM 共用該版本。GitLab 來源分支、Azure Repos 的 YAML 分支和交付環境可分別選擇。使用 <code>production</code> 時仍須核對目標環境，預設為 <code>SIT-DC1</code>。</p>
 <p>若要一次交付給同一環境的 7 台 VM，請先核對 Resources 名單。選 <code>環境內全部 VM</code>，VM 資源名稱和 VM 標籤都保留 <code>-</code>。同時交付上限可選 <code>1</code>、<code>2</code>、<code>3</code>、<code>5</code>、<code>7</code> 或 <code>100%</code>。上限只控制每批數量，環境內若有第 8 台也會收到。只送指定 7 台請用專屬標籤。每台 VM 的服務帳號都需要目的目錄的寫入權限。</p>
 <h2 id="ado-manual-vm-delivery--4核對結果與重跑">4　核對結果與重跑</h2>
 <ul>

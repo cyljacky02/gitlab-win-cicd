@@ -1,0 +1,8 @@
+repositoryUrl: https://gitlab.example/team/project-a.git
+variableGroup: GitLab-Project-A
+poolName: Default
+agentName: BUILD-PROD-01
+environments:
+  prod: [Project-A-PROD-DC1, Project-A-PROD-DC2]
+destinations:
+  - 'D:\Delivery\Project-A'

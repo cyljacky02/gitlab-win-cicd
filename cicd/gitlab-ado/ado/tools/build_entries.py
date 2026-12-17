@@ -1,0 +1,241 @@
+"""Build standalone Azure Repos folders for the two ADO servers. Requires PyYAML."""
+import argparse
+import hashlib
+import json
+import tempfile
+from pathlib import Path, PureWindowsPath
+import re
+from urllib.parse import urlsplit
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+BASE = 'azure-pipelines-manual-file-delivery.yml'
+BINDINGS = ('repositoryUrl', 'variableGroup', 'poolName', 'agentName')
+CHOICES = {'environmentName': 'environments', 'destination': 'destinations'}
+PROFILES = ('nonprod', 'prod')
+SHARED = ('azure-pipelines-azagent-smoke.yml', 'templates/manual-file-delivery.yml',
+          'templates/system-delivery.yml',
+          'scripts/Get-GitLabSource.ps1', 'scripts/New-GitLabSourcePackage.ps1',
+          'scripts/Copy-GitLabSourcePackage.ps1')
+
+
+def literal(value):
+    return (isinstance(value, str) and bool(value.strip()) and value == value.strip()
+            and not any(part in value for part in ('${{', '$(', '$[', '\n', '\r')))
+
+
+def environment_refs(config, profile):
+    groups = config['environments']
+    branches = {'prod': 'production'}
+    if profile == 'nonprod':
+        if config['sitBranch'] not in ('main', 'master'):
+            raise ValueError('sitBranch must be main or master')
+        branches = {'sit': config['sitBranch'], 'uat': 'pre-production'}
+    if not isinstance(groups, dict) or not groups or not groups.keys() <= branches.keys():
+        raise ValueError(f'Invalid environment groups for {profile}')
+    refs = {}
+    seen = set()
+    for group, branch in branches.items():
+        names = groups.get(group, [])
+        if not isinstance(names, list) or not all(map(literal, names)):
+            raise ValueError(f'{group} must contain literal environment names')
+        for name in names:
+            if name.casefold() in seen:
+                raise ValueError(f'Duplicate environment: {name}')
+            seen.add(name.casefold())
+            refs[name] = 'refs/heads/' + branch
+    if not refs:
+        raise ValueError('Configure at least one environment')
+    return refs
+
+
+def render(root, config, profile, nested=False):
+    keys = {*BINDINGS, 'environments', 'destinations'}
+    if profile == 'nonprod':
+        keys.add('sitBranch')
+    if not isinstance(config, dict) or set(config) != keys:
+        raise ValueError(f'Expected fields for {profile}: {sorted(keys)}')
+    if not all(literal(config[key]) for key in BINDINGS):
+        raise ValueError('Use nonempty literal settings')
+    url = urlsplit(config['repositoryUrl'])
+    if (url.scheme != 'https' or not url.hostname or url.username is not None or url.query
+            or url.fragment or not url.path.endswith('.git')):
+        raise ValueError('Expected a GitLab HTTPS .git URL without credentials')
+    refs = environment_refs(config, profile)
+    entry = yaml.safe_load((root / BASE).read_text(encoding='utf-8-sig'))
+    fields = {field['name']: field for field in entry['parameters']}
+    entry['parameters'].remove(fields['gitlabBranch'])
+    fields['environmentName']['displayName'] = '交付環境與機房（自動選擇 GitLab 分支）'
+    for field, key in CHOICES.items():
+        values = list(refs) if key == 'environments' else config[key]
+        if not isinstance(values, list) or not values or not all(map(literal, values)):
+            raise ValueError(f'{key} must be a nonempty list of strings')
+        fields[field].update(default=values[0], values=values)
+    for directory in config['destinations']:
+        path = PureWindowsPath(directory)
+        if not re.match(r'^[A-Za-z]:\\', directory) or len(path.parts) < 2 or '..' in path.parts:
+            raise ValueError('Expected a local absolute directory below a drive root')
+    stage = entry['stages'][0]
+    stage['template'] = ('../../../' if nested else '../../') + stage['template']
+    stage['parameters'].update({key: config[key] for key in BINDINGS})
+    params = stage['parameters']
+    if len(set(refs.values())) == 1:
+        params['sourceRef'] = next(iter(refs.values()))
+    else:
+        del params['sourceRef']
+        for name, ref in refs.items():
+            escaped = name.replace("'", "''")
+            condition = "${{ if eq(parameters.environmentName, '" + escaped + "') }}"
+            params[condition] = {'sourceRef': ref}
+    return entry
+
+
+def entry_bytes(entry, profile):
+    return (f'# {profile} | 請在維護端設定後重新產生。\n' + yaml.safe_dump(
+        entry, allow_unicode=True, sort_keys=False, width=200)).encode('utf8')
+
+
+def system_entries(root, profile, system, config):
+    common = {'poolName', 'agentName', 'environments'}
+    if set(config) != common | {'repositories'}:
+        raise ValueError('Expected poolName, agentName, environments and repositories')
+    repos = config['repositories']
+    if not isinstance(repos, list) or not repos:
+        raise ValueError('Expected a nonempty repositories list')
+    files, selected, choices = {}, [], []
+    identifiers, destinations = set(), set()
+    shared = {key: config[key] for key in common}
+    for repo in repos:
+        if not isinstance(repo, dict) or not literal(repo.get('name')) or common.intersection(repo):
+            raise ValueError('Repository must have a name and inherit system settings')
+        name = repo['name']
+        if not re.fullmatch(r'[A-Za-z0-9_-][A-Za-z0-9_.-]*', name) or name.endswith('.'):
+            raise ValueError(f'Invalid repository name: {name}')
+        ident = re.sub(r'[.-]', '_', name)
+        if not re.fullmatch(r'[a-zA-Z0-9_]+', ident) or ident.lower() in identifiers:
+            raise ValueError(f'Invalid or duplicate repository ID: {name}')
+        identifiers.add(ident.lower())
+        settings = {**shared, **{k: v for k, v in repo.items() if k != 'name'}}
+        entry = render(root, settings, profile, nested=True)
+        files[f'pipelines/{system}/{name}/file-delivery.yml'] = entry_bytes(entry, profile)
+        if len(repos) == 1:
+            return files
+        for directory in settings['destinations']:
+            path = PureWindowsPath(directory)
+            if path in destinations:
+                raise ValueError('Joint delivery requires separate destination directories')
+            destinations.add(path)
+        toggle = f'include_{ident}'
+        choices.append(dict(name=toggle, displayName=f'交付 {name}', type='boolean', default=False))
+        params = entry['stages'][0]['parameters']
+        item = dict(id=ident, name=name, artifact=f'selected-files-{ident}')
+        for key, value in params.items():
+            if key in ('repositoryUrl', 'variableGroup', 'sourceRef') or key.startswith('${{'):
+                item[key] = value
+        for field in entry['parameters']:
+            key = field['name']
+            if key not in ('sourcePath', 'gitlabCommitSha', 'destination'):
+                continue
+            param = f'{key}_{ident}'
+            choices.append({**field, 'name': param, 'displayName': name + '｜' + field['displayName']})
+            if key == 'sourcePath':
+                choices[-1]['default'] = '-'
+            item[key] = '${{ parameters.' + param + ' }}'
+        selected.append({'${{ if eq(parameters.' + toggle + ', true) }}': [item]})
+    global_keys = {'environmentName', 'targetMode', 'vmName', 'tags', 'maxParallel', 'extract'}
+    controls = [p for p in entry['parameters'] if p['name'] in global_keys]
+    args = {key: value for key, value in params.items() if key in global_keys | {'poolName', 'agentName'}}
+    args['repositories'] = selected
+    joint = {'trigger': 'none', 'pr': 'none', 'parameters': controls + choices, 'stages': [
+        {'template': '../../templates/system-delivery.yml', 'parameters': args}]}
+    files[f'pipelines/{system}/system-delivery.yml'] = entry_bytes(joint, profile)
+    return files
+
+
+def package(root, profile):
+    files = {name: (root / name).read_bytes() for name in SHARED}
+    configs = root / 'configs' / profile
+    sources = sorted(configs.glob('*.yml'))
+    if not sources:
+        raise ValueError(f'No application configs under {configs}')
+    for source in sources:
+        if not re.fullmatch(r'[A-Za-z0-9_-][A-Za-z0-9_.-]*', source.stem) or source.stem.endswith('.'):
+            raise ValueError(f'Invalid application ID: {source.stem}')
+        try:
+            config = yaml.safe_load(source.read_text(encoding='utf-8-sig'))
+            if isinstance(config, dict) and 'repositories' in config:
+                files.update(system_entries(root, profile, source.stem, config))
+            else:
+                entry = render(root, config, profile)
+                files[f'pipelines/{source.stem}/file-delivery.yml'] = entry_bytes(entry, profile)
+        except (ValueError, yaml.YAMLError) as exc:
+            raise ValueError(f'{source}: {exc}') from exc
+        # Re-serialize only validated settings, leaving local comments behind.
+        files[f'configs/{source.name}'] = yaml.safe_dump(config, allow_unicode=True, sort_keys=False).encode('utf8')
+    manifest = {'profile': profile, 'sha256': hashes(files)}
+    files['release.json'] = (json.dumps(manifest, indent=2, sort_keys=True) + '\n').encode('utf8')
+    return files
+
+
+def hashes(files):
+    return {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
+
+
+def validate_output(target, profile, files, check):
+    if not target.exists():
+        if check:
+            raise ValueError(f'Missing output: {target}')
+        return
+    if target.is_symlink() or not target.is_dir():
+        raise ValueError(f'Invalid output folder: {target}')
+    current = {p.relative_to(target).as_posix(): p.read_bytes() for p in target.rglob('*') if p.is_file()}
+    if check:
+        if current != files:
+            raise ValueError(f'Stale output: {target}')
+        return
+    if current:
+        metadata = json.loads(current.pop('release.json', b'{}'))
+        if metadata != {'profile': profile, 'sha256': hashes(current)}:
+            raise ValueError(f'Refusing to replace unmanaged or edited files in {target}')
+
+
+def build(root, profiles, check=False):
+    outputs = {profile: package(root, profile) for profile in profiles}
+    dist = root / 'dist'
+    for profile, files in outputs.items():
+        validate_output(dist / profile, profile, files, check)
+    if check:
+        print('Verified:', ', '.join(profiles))
+        return
+    dist.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=dist) as staging:
+        for profile, files in outputs.items():
+            folder = Path(staging) / profile
+            for name, content in files.items():
+                path = folder / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(content)
+        for profile in profiles:
+            target = dist / profile
+            previous = Path(staging) / (profile + '-previous')
+            if target.exists():
+                target.rename(previous)
+            try:
+                (Path(staging) / profile).rename(target)
+            except OSError:
+                if previous.exists():
+                    previous.rename(target)
+                raise
+            print('Generated', target)
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--profile', choices=PROFILES, help='Build one profile only (default: both)')
+    parser.add_argument('--check', action='store_true', help='Verify generated folders without writing')
+    args = parser.parse_args()
+    try:
+        build(ROOT, (args.profile,) if args.profile else PROFILES, args.check)
+    except (ValueError, OSError) as exc:
+        parser.error(str(exc))

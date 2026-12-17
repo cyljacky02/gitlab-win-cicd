@@ -1,0 +1,17 @@
+poolName: Default
+agentName: BUILD-PROD-01
+environments:
+  prod: [System-B-PROD-DC1, System-B-PROD-DC2]
+repositories:
+  - name: B-Web
+    repositoryUrl: https://gitlab.example/team/b-web.git
+    variableGroup: GitLab-B-Web
+    destinations: ['D:\Delivery\System-B\Web']
+  - name: B-API
+    repositoryUrl: https://gitlab.example/team/b-api.git
+    variableGroup: GitLab-B-API
+    destinations: ['D:\Delivery\System-B\API']
+  - name: B-Batch
+    repositoryUrl: https://gitlab.example/team/b-batch.git
+    variableGroup: GitLab-B-Batch
+    destinations: ['D:\Delivery\System-B\Batch']
