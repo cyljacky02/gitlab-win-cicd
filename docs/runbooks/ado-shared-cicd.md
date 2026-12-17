@@ -52,7 +52,7 @@ allowInsecureHttp: true
 ### 在 SIT 驗收 Web 和 API 聯合交付
 
 1. 執行聯合入口，選 `System-B-SIT-DC1`、`指定單台 VM` 和共同接收兩份套件的 VM。第一次先不勾解壓縮。
-2. 勾選 `交付 B-Web` 和 `交付 B-API`，各自填入實際存在的來源檔案或目錄，版本可各自選 `LATEST` 或輸入完整 SHA。`B-Batch` 保持未勾選，來源路徑可保留 `-`。未選任何 Repo 時範本會拒絕執行。
+2. 勾選 `交付 B-Web` 和 `交付 B-API`。每個 Repo 的來源路徑預設為 `.`，代表打包整個 Repo。只交付部分內容時，改填檔案或目錄的相對路徑。版本可各自選 `LATEST` 或輸入完整 SHA。`B-Batch` 保持未勾選，來源路徑會被忽略。未選任何 Repo 時範本會拒絕執行。
 3. 核對 Package 有 Web 和 API 兩個 Job。對照範例，Web 取 `main`，API 取 `master`。在 `selected-files-B_Web` 和 `selected-files-B_API` 分別核對 `source-provenance.json`、`source-package.json` 和 ZIP。兩個 Repo 的 `LATEST` 會各自在取碼時確定。需要固定發布組合時請逐一指定 SHA。
 4. 全部所選 Repo 打包成功後才進入 Deliver。每台目標 VM 先下載所選套件，再依設定檔順序逐份驗證與交付。檢查 Web 和 API 各自的目的目錄，並確認 Batch 未收到本次 Run 的檔案。
 

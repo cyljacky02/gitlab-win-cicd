@@ -145,8 +145,6 @@ def system_entries(root, profile, system, config):
                 continue
             param = f'{key}_{ident}'
             choices.append({**field, 'name': param, 'displayName': name + '｜' + field['displayName']})
-            if key == 'sourcePath':
-                choices[-1]['default'] = '-'
             item[key] = '${{ parameters.' + param + ' }}'
         selected.append({'${{ if eq(parameters.' + toggle + ', true) }}': [item]})
     global_keys = {'environmentName', 'targetMode', 'vmName', 'tags', 'maxParallel', 'extract'}

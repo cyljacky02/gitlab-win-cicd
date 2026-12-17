@@ -50,6 +50,8 @@ class SharedDeliveryTests(unittest.TestCase):
             names = [name for group in config['environments'].values() for name in group]
             self.assertEqual(fields['environmentName']['values'], names)
             self.assertEqual(params['agentName'], config['agentName'])
+            self.assertEqual(fields['sourcePath']['default'], '.')
+            self.assertIn('整個 Repo', fields['sourcePath']['displayName'])
             self.assertNotIn('gitlabBranch', fields)
             if profile == 'prod':
                 self.assertEqual(params['sourceRef'], 'refs/heads/production')
@@ -68,7 +70,8 @@ class SharedDeliveryTests(unittest.TestCase):
         fields = {p['name']: p for p in system['parameters']}
         self.assertEqual([name for name in fields if name.startswith('include_')], ['include_B_Web', 'include_B_API', 'include_B_Batch'])
         self.assertTrue(all(fields[name]['default'] is False for name in ('include_B_Web', 'include_B_API', 'include_B_Batch')))
-        self.assertEqual(fields['sourcePath_B_Web']['default'], '-')
+        for repo in ('B_Web', 'B_API', 'B_Batch'):
+            self.assertEqual(fields[f'sourcePath_{repo}']['default'], '.')
         args = system['stages'][0]['parameters']
         self.assertEqual(len(args['repositories']), 3)
         enabled = {'B_Web', 'B_API'}
