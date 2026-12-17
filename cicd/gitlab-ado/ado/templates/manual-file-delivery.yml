@@ -1,5 +1,6 @@
 parameters:
   - { name: repositoryUrl, type: string }
+  - { name: allowInsecureHttp, type: boolean, default: false }
   - { name: sourceRef, type: string }
   - { name: variableGroup, type: string }
   - { name: poolName, type: string }
@@ -42,6 +43,7 @@ stages:
               SOURCE_REF: ${{ parameters.sourceRef }}
               EXPECTED_COMMIT_SHA: ${{ parameters.gitlabCommitSha }}
               SELECTED_PATH: ${{ parameters.sourcePath }}
+              ALLOW_INSECURE_HTTP_LAB: ${{ parameters.allowInsecureHttp }}
               GITLAB_GIT_USERNAME: $(GITLAB_GIT_USERNAME)
               GITLAB_GIT_TOKEN: $(GITLAB_GIT_TOKEN)
             inputs:

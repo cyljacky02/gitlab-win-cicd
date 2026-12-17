@@ -134,6 +134,14 @@ try {
     Reject 'wrong branch ancestry rejected' {param($p) $script:failAncestry=$true} 'outside allowed branch'
     Reject 'wrong checked out HEAD rejected' {param($p) $script:wrongHead=$true} 'Checked-out HEAD'
     Reject 'failed fetch publishes neither source nor evidence' {param($p) $script:failFetch=$true} 'Fake fetch failed'
+    Case 'explicit HTTP opt-in uses local fixture and records HTTP origin' {
+        $repoUrl = 'http://gitlab.invalid:8080/group/application.git'
+        $params = Checkout-Args
+        Get-GitLabSource @params -AllowInsecureHttpLab
+        $record = Get-Content (Join-Path $params.EvidenceDirectory 'source-provenance.json') -Raw | ConvertFrom-Json
+        Assert-Test ($record.repositoryUrl -ceq $repoUrl -and $record.gitlabCommitSha -ceq $script:firstSha) 'Incorrect HTTP provenance.'
+    }
+    Reject 'HTTP opt-in still rejects embedded credentials' {param($p) $p.RepositoryUrl='http://user@gitlab.invalid/group/app.git'; $p.AllowInsecureHttpLab=$true} 'without embedded credentials' -BeforeFetch
     Reject 'HTTP blocked by default before fetch' {param($p) $p.RepositoryUrl='http://gitlab.invalid/group/application.git'} 'HTTP source URL refused'
     Reject 'credential-bearing URL rejected' {param($p) $p.RepositoryUrl='https://user:secret@gitlab.invalid/group/application.git'} 'without embedded credentials'
     Reject 'URL query rejected' {param($p) $p.RepositoryUrl='https://gitlab.invalid/group/application.git?x=1'} 'without embedded credentials'

@@ -44,7 +44,7 @@ azure-pipelines-manual-file-delivery.yml
  scripts/Copy-GitLabSourcePackage.ps1
 ```
 
-1. 編輯[專案入口 YAML](../../cicd/gitlab-ado/ado/azure-pipelines-manual-file-delivery.yml) 最下方的 `repositoryUrl`（HTTPS clone URL）、`variableGroup`、`poolName`、`agentName`。保留 `sourceRef` 的參數引用，執行時可輸入 GitLab 分支短名。設定 `destination` 和 `environmentName` 的 `values` 及 `default` 為現場允許的目錄與環境。可使用多份入口對應不同 repo，共用同一份 [Stage Template](../../cicd/gitlab-ado/ado/templates/manual-file-delivery.yml) 及腳本。
+1. 編輯[專案入口 YAML](../../cicd/gitlab-ado/ado/azure-pipelines-manual-file-delivery.yml) 最下方的 `repositoryUrl`（GitLab clone URL）、`variableGroup`、`poolName`、`agentName`。若使用 HTTP，在同一層 `parameters` 加入 `allowInsecureHttp: true`。使用發行工具時，請依[雙 Server 指南](ado-shared-cicd.md)在各 Repo 設定 HTTP 選項並確認傳輸風險。保留 `sourceRef` 的參數引用，執行時可輸入 GitLab 分支短名。設定 `destination` 和 `environmentName` 的 `values` 及 `default` 為現場允許的目錄與環境。可使用多份入口對應不同 repo，共用同一份 [Stage Template](../../cicd/gitlab-ado/ado/templates/manual-file-delivery.yml) 及腳本。
 2. ADO → Pipelines → New pipeline → Azure Repos Git → Existing Azure Pipelines YAML file，選入口 YAML，Save 為 `Manual-File-Delivery`。在 Library → 對應 Variable Group → Pipeline permissions 加入這支 Pipeline。授權取碼 pool、目標 Environment 和 Azure Repos checkout。若目標機無另外安裝 Git，確認 Agent 內附 Git 可供 `checkout: self` 使用。
 3. 按 **Run pipeline**，選 Azure Repos 的受控分支，再填以下欄位。首次選 SIT 和一個容易核對的小檔案。
 

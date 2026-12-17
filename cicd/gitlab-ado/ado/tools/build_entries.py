@@ -54,14 +54,19 @@ def render(root, config, profile, nested=False):
     keys = {*BINDINGS, 'environments', 'destinations'}
     if profile == 'nonprod':
         keys.add('sitBranch')
-    if not isinstance(config, dict) or set(config) != keys:
-        raise ValueError(f'Expected fields for {profile}: {sorted(keys)}')
+    if not isinstance(config, dict) or set(config) - {'allowInsecureHttp'} != keys:
+        raise ValueError(f'Expected fields for {profile}: {sorted(keys)} and optional allowInsecureHttp')
+    allow_http = config.get('allowInsecureHttp', False)
+    if not isinstance(allow_http, bool):
+        raise ValueError('allowInsecureHttp must be true or false')
     if not all(literal(config[key]) for key in BINDINGS):
         raise ValueError('Use nonempty literal settings')
     url = urlsplit(config['repositoryUrl'])
-    if (url.scheme != 'https' or not url.hostname or url.username is not None or url.query
-            or url.fragment or not url.path.endswith('.git')):
-        raise ValueError('Expected a GitLab HTTPS .git URL without credentials')
+    if (url.scheme not in ('http', 'https') or not url.hostname or url.username is not None
+            or re.search(r'[\s"\\?#]', config['repositoryUrl']) or not url.path.endswith('.git')):
+        raise ValueError('Expected an HTTP(S) GitLab .git URL without credentials, query or fragment')
+    if url.scheme == 'http' and not allow_http:
+        raise ValueError('HTTP exposes credentials and source. Set allowInsecureHttp: true for this repository to opt in.')
     refs = environment_refs(config, profile)
     entry = yaml.safe_load((root / BASE).read_text(encoding='utf-8-sig'))
     fields = {field['name']: field for field in entry['parameters']}
@@ -80,6 +85,7 @@ def render(root, config, profile, nested=False):
     stage['template'] = ('../../../' if nested else '../../') + stage['template']
     stage['parameters'].update({key: config[key] for key in BINDINGS})
     params = stage['parameters']
+    params['allowInsecureHttp'] = allow_http and url.scheme == 'http'
     if len(set(refs.values())) == 1:
         params['sourceRef'] = next(iter(refs.values()))
     else:
@@ -131,7 +137,7 @@ def system_entries(root, profile, system, config):
         params = entry['stages'][0]['parameters']
         item = dict(id=ident, name=name, artifact=f'selected-files-{ident}')
         for key, value in params.items():
-            if key in ('repositoryUrl', 'variableGroup', 'sourceRef') or key.startswith('${{'):
+            if key in ('repositoryUrl', 'variableGroup', 'sourceRef', 'allowInsecureHttp') or key.startswith('${{'):
                 item[key] = value
         for field in entry['parameters']:
             key = field['name']

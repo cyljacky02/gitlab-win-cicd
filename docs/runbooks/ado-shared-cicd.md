@@ -14,12 +14,25 @@
 
 1. 在每台 Server 選定各自的 Project、Azure Repos、取碼 Agent 和 Environment。已註冊 7 台 VM 的 Project 可沿用原名，保留原有資源與授權。新建同名 Project 不會搬移 Agent。
 2. 從本 repo 的 [ado 目錄](../../cicd/gitlab-ado/ado/) 開始。將表中的 `project-a.yml` 範例替換成現場值。新增 B 時在適用的 `configs/nonprod/` 或 `configs/prod/` 複製成 `project-b.yml`。檔名決定入口路徑，請用英文、數字、連字號或底線。若不使用範例，請移除範例設定以免產生多餘入口。
-3. 每份設定填入 GitLab HTTPS clone URL `repositoryUrl`、ADO Library 名稱 `variableGroup`、取碼用 `poolName` 和 `agentName`。各 Server 分別建立 `GITLAB_GIT_USERNAME` 和 secret `GITLAB_GIT_TOKEN`，使用各自的唯讀 Deploy Token。機密值留在 Library。
+3. 每份設定填入 GitLab clone URL `repositoryUrl`、ADO Library 名稱 `variableGroup`、取碼用 `poolName` 和 `agentName`。各 Server 分別建立 `GITLAB_GIT_USERNAME` 和 secret `GITLAB_GIT_TOKEN`，使用各自的唯讀 Deploy Token。機密值留在 Library。
 4. 在 NONPROD 設定檔填 `sitBranch: main` 或 `sitBranch: master`，依該 GitLab repo 的實際 SIT 分支選一個。將 ADO 環境名稱分別列入 `environments.sit` 和 `environments.uat`。PROD 設定檔只填 `environments.prod`。原有的 `branch`、`allowedBranches` 欄位請移除。
 
 產生的入口會依「交付環境與機房」自動選取 GitLab 分支。`LATEST` 取該分支最新提交，指定 SHA 時會確認它屬於該分支的提交歷史。Azure Repos 的分支選單仍用來選擇 YAML 版本。
 
 環境清單預設先列 SIT，再列 UAT。`destinations` 的第一項為預設目錄，清單內每個目錄都可搭配同份設定內任一環境。請按實際主機歸屬核對分組，工具不會依名稱猜測機房或環境。
+
+### GitLab 只提供 HTTP 時
+
+測試和正式端需分別設定。單一 Repo 在設定檔最外層加入以下兩行。多 Repo 系統則在 `repositories` 清單內每個使用 HTTP 的項目中加入這兩行，與 `variableGroup` 對齊。
+
+```yaml
+repositoryUrl: http://gitlab.example/team/project-a.git
+allowInsecureHttp: true
+```
+
+請用 GitLab 實際的 HTTP clone URL，保留連接埠和 `.git` 結尾。`true` 是布林值，請勿加引號。URL 內禁止放帳密。HTTP 預設關閉。改完後重新產生並發行對應的入口、共用範本及腳本。
+
+**HTTP 傳輸沒有加密或伺服器身分驗證。** Build Agent 到 GitLab 之間的 Token 和原始碼可能被讀取，取碼內容也可能遭竄改。ADO Secret、部署核准和打包後的 SHA-256 都無法保護這段連線。建議先確認正式端的網路防護與公司政策，為兩端分設有到期日的唯讀 Token，並規劃啟用 HTTPS。
 
 ## 同一系統有多個 GitLab Repo 時
 

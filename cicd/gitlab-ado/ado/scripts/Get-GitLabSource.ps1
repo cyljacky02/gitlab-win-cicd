@@ -149,9 +149,9 @@ function Get-GitLabSource {
         $uri.Scheme -notin @('http','https') -or $uri.UserInfo -or $uri.Query -or $uri.Fragment -or
         $RepositoryUrl -match '[\x00-\x20"\\]' -or -not $uri.AbsolutePath.EndsWith('.git')) { throw 'Expected a fixed HTTP(S) Git URL without embedded credentials.' }
     if ($uri.Scheme -ne 'https' -and -not $AllowInsecureHttpLab) {
-        throw 'HTTP source URL refused before sending credentials. Use approved HTTPS, or explicitly authorize the isolated-lab HTTP exception.'
+        throw 'HTTP source URL refused before sending credentials. Use HTTPS or explicitly enable HTTP for this repository.'
     }
-    if ($uri.Scheme -eq 'http') { Write-Warning 'LAB ONLY: Git credentials and private source travel in plaintext. Use only an approved short-lived read-only credential; revoke after testing.' }
+    if ($uri.Scheme -eq 'http') { Write-Warning 'HTTP sends the GitLab token and source without encryption. The server identity and source integrity are not protected by TLS.' }
     $username = $env:GITLAB_GIT_USERNAME
     $token = $env:GITLAB_GIT_TOKEN
     $env:GITLAB_GIT_USERNAME = $null

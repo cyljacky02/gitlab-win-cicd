@@ -41,6 +41,7 @@ stages:
                 EXPECTED_COMMIT_SHA: ${{ repo.gitlabCommitSha }}
                 SELECTED_PATH: ${{ repo.sourcePath }}
                 ARTIFACT_NAME: ${{ repo.artifact }}
+                ALLOW_INSECURE_HTTP_LAB: ${{ repo.allowInsecureHttp }}
                 GITLAB_GIT_USERNAME: $(GITLAB_GIT_USERNAME)
                 GITLAB_GIT_TOKEN: $(GITLAB_GIT_TOKEN)
               inputs:

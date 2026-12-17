@@ -72,11 +72,18 @@ dialog{width:min(660px,94vw);margin:9vh auto;border:none;padding:18px;border-rad
 <ol>
 <li>在每台 Server 選定各自的 Project、Azure Repos、取碼 Agent 和 Environment。已註冊 7 台 VM 的 Project 可沿用原名，保留原有資源與授權。新建同名 Project 不會搬移 Agent。</li>
 <li>從本 repo 的 <a href="../../cicd/gitlab-ado/ado/">ado 目錄</a> 開始。將表中的 <code>project-a.yml</code> 範例替換成現場值。新增 B 時在適用的 <code>configs/nonprod/</code> 或 <code>configs/prod/</code> 複製成 <code>project-b.yml</code>。檔名決定入口路徑，請用英文、數字、連字號或底線。若不使用範例，請移除範例設定以免產生多餘入口。</li>
-<li>每份設定填入 GitLab HTTPS clone URL <code>repositoryUrl</code>、ADO Library 名稱 <code>variableGroup</code>、取碼用 <code>poolName</code> 和 <code>agentName</code>。各 Server 分別建立 <code>GITLAB_GIT_USERNAME</code> 和 secret <code>GITLAB_GIT_TOKEN</code>，使用各自的唯讀 Deploy Token。機密值留在 Library。</li>
+<li>每份設定填入 GitLab clone URL <code>repositoryUrl</code>、ADO Library 名稱 <code>variableGroup</code>、取碼用 <code>poolName</code> 和 <code>agentName</code>。各 Server 分別建立 <code>GITLAB_GIT_USERNAME</code> 和 secret <code>GITLAB_GIT_TOKEN</code>，使用各自的唯讀 Deploy Token。機密值留在 Library。</li>
 <li>在 NONPROD 設定檔填 <code>sitBranch: main</code> 或 <code>sitBranch: master</code>，依該 GitLab repo 的實際 SIT 分支選一個。將 ADO 環境名稱分別列入 <code>environments.sit</code> 和 <code>environments.uat</code>。PROD 設定檔只填 <code>environments.prod</code>。原有的 <code>branch</code>、<code>allowedBranches</code> 欄位請移除。</li>
 </ol>
 <p>產生的入口會依「交付環境與機房」自動選取 GitLab 分支。<code>LATEST</code> 取該分支最新提交，指定 SHA 時會確認它屬於該分支的提交歷史。Azure Repos 的分支選單仍用來選擇 YAML 版本。</p>
 <p>環境清單預設先列 SIT，再列 UAT。<code>destinations</code> 的第一項為預設目錄，清單內每個目錄都可搭配同份設定內任一環境。請按實際主機歸屬核對分組，工具不會依名稱猜測機房或環境。</p>
+<h3 id="ado-shared-cicd--gitlab-只提供-http-時">GitLab 只提供 HTTP 時</h3>
+<p>測試和正式端需分別設定。單一 Repo 在設定檔最外層加入以下兩行。多 Repo 系統則在 <code>repositories</code> 清單內每個使用 HTTP 的項目中加入這兩行，與 <code>variableGroup</code> 對齊。</p>
+<pre><code class="language-yaml">repositoryUrl: http://gitlab.example/team/project-a.git
+allowInsecureHttp: true
+</code></pre>
+<p>請用 GitLab 實際的 HTTP clone URL，保留連接埠和 <code>.git</code> 結尾。<code>true</code> 是布林值，請勿加引號。URL 內禁止放帳密。HTTP 預設關閉。改完後重新產生並發行對應的入口、共用範本及腳本。</p>
+<p><strong>HTTP 傳輸沒有加密或伺服器身分驗證。</strong> Build Agent 到 GitLab 之間的 Token 和原始碼可能被讀取，取碼內容也可能遭竄改。ADO Secret、部署核准和打包後的 SHA-256 都無法保護這段連線。建議先確認正式端的網路防護與公司政策，為兩端分設有到期日的唯讀 Token，並規劃啟用 HTTPS。</p>
 <h2 id="ado-shared-cicd--同一系統有多個-gitlab-repo-時">同一系統有多個 GitLab Repo 時</h2>
 <p>同一批 VM 可以共用 <code>System-B-SIT-DC1</code> 這類 Environment。參考 <a href="../../cicd/gitlab-ado/ado/configs/nonprod/system-b.yml">NONPROD 系統設定</a> 和 <a href="../../cicd/gitlab-ado/ado/configs/prod/system-b.yml">PROD 系統設定</a>。每個系統共用 <code>poolName</code>、<code>agentName</code> 和 <code>environments</code>。<code>repositories</code> 清單內每個 Repo 各填 <code>name</code>、<code>repositoryUrl</code>、<code>variableGroup</code>、<code>destinations</code>，測試端另填各自的 <code>sitBranch</code>。每個 Repo 使用不同的目的目錄，避免同一 Run 解壓到同名資料夾。既有單一 Repo 設定可繼續使用。</p>
 <p>產生後，System-B 範例會有四個入口。在 ADO 的 <code>System-B</code> 資料夾中，按需將各入口建立為獨立的 Pipeline 定義。</p>
@@ -195,7 +202,7 @@ python tools/build_entries.py --check
  scripts/Copy-GitLabSourcePackage.ps1
 </code></pre>
 <ol>
-<li>編輯<a href="../../cicd/gitlab-ado/ado/azure-pipelines-manual-file-delivery.yml">專案入口 YAML</a> 最下方的 <code>repositoryUrl</code>（HTTPS clone URL）、<code>variableGroup</code>、<code>poolName</code>、<code>agentName</code>。保留 <code>sourceRef</code> 的參數引用，執行時可輸入 GitLab 分支短名。設定 <code>destination</code> 和 <code>environmentName</code> 的 <code>values</code> 及 <code>default</code> 為現場允許的目錄與環境。可使用多份入口對應不同 repo，共用同一份 <a href="../../cicd/gitlab-ado/ado/templates/manual-file-delivery.yml">Stage Template</a> 及腳本。</li>
+<li>編輯<a href="../../cicd/gitlab-ado/ado/azure-pipelines-manual-file-delivery.yml">專案入口 YAML</a> 最下方的 <code>repositoryUrl</code>（GitLab clone URL）、<code>variableGroup</code>、<code>poolName</code>、<code>agentName</code>。若使用 HTTP，在同一層 <code>parameters</code> 加入 <code>allowInsecureHttp: true</code>。使用發行工具時，請依<a href="#ado-shared-cicd">雙 Server 指南</a>在各 Repo 設定 HTTP 選項並確認傳輸風險。保留 <code>sourceRef</code> 的參數引用，執行時可輸入 GitLab 分支短名。設定 <code>destination</code> 和 <code>environmentName</code> 的 <code>values</code> 及 <code>default</code> 為現場允許的目錄與環境。可使用多份入口對應不同 repo，共用同一份 <a href="../../cicd/gitlab-ado/ado/templates/manual-file-delivery.yml">Stage Template</a> 及腳本。</li>
 <li>ADO → Pipelines → New pipeline → Azure Repos Git → Existing Azure Pipelines YAML file，選入口 YAML，Save 為 <code>Manual-File-Delivery</code>。在 Library → 對應 Variable Group → Pipeline permissions 加入這支 Pipeline。授權取碼 pool、目標 Environment 和 Azure Repos checkout。若目標機無另外安裝 Git，確認 Agent 內附 Git 可供 <code>checkout: self</code> 使用。</li>
 <li>按 <strong>Run pipeline</strong>，選 Azure Repos 的受控分支，再填以下欄位。首次選 SIT 和一個容易核對的小檔案。</li>
 </ol>

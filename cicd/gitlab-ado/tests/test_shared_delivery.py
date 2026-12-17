@@ -138,6 +138,35 @@ class SharedDeliveryTests(unittest.TestCase):
         self.generate(success=False)
         self.assertFalse(self.dist.exists())
 
+    def test_http_requires_per_repo_opt_in(self):
+        for profile in ('prod', 'nonprod'):
+            folder = self.root / 'configs' / profile
+            for filename in ('project-a.yml', 'system-b.yml'):
+                path = folder / filename
+                config = yaml.safe_load(path.read_bytes())
+                repo = config['repositories'][0] if 'repositories' in config else config
+                repo.update(repositoryUrl='http://gitlab.invalid:8080/team/app.git', allowInsecureHttp=True)
+                path.write_text(yaml.safe_dump(config), encoding='utf8')
+        self.generate()
+        for profile in ('prod', 'nonprod'):
+            folder = self.dist / profile / 'pipelines'
+            for entry in (self.entry.relative_to('pipelines'), 'system-b/B-Web/file-delivery.yml'):
+                params = yaml.safe_load((folder / entry).read_bytes())['stages'][0]['parameters']
+                self.assertIs(params['allowInsecureHttp'], True)
+            joint = yaml.safe_load((folder / 'system-b/system-delivery.yml').read_bytes())
+            repos = joint['stages'][0]['parameters']['repositories']
+            self.assertEqual([next(iter(r.values()))[0]['allowInsecureHttp'] for r in repos], [True, False, False])
+        config = yaml.safe_load(self.config.read_bytes())
+        for flag in (None, False, 'true', True):
+            if flag is None:
+                config.pop('allowInsecureHttp')
+            else:
+                config['allowInsecureHttp'] = flag
+            if flag is True:
+                config['repositoryUrl'] = 'http://user@gitlab.invalid/team/app.git'
+            self.config.write_text(yaml.safe_dump(config), encoding='utf8')
+            self.generate(success=False)
+
     def test_bad_prod_config_stops_both(self):
         config = self.root / 'configs/prod/project-a.yml'
         original = yaml.safe_load(config.read_bytes())
