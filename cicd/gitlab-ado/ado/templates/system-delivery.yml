@@ -27,9 +27,12 @@ stages:
               - Agent.Name -equals ${{ parameters.agentName }}
           variables:
             - group: ${{ repo.variableGroup }}
+            - name: System.PreferGitFromPath
+              value: 'true'
           workspace:
             clean: all
           steps:
+            - template: select-checkout-git.yml
             - checkout: self
               persistCredentials: false
             - task: PowerShell@2

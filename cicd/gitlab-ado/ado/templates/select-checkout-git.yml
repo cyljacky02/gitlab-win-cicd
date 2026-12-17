@@ -1,0 +1,64 @@
+# Checkout has not run yet. Use inline PowerShell in the agent's temp directory.
+steps:
+  - task: PowerShell@2
+    displayName: 簽出 Azure Repos 前檢查並選擇 Git
+    inputs:
+      targetType: inline
+      workingDirectory: '$(Agent.TempDirectory)'
+      pwsh: false
+      script: |
+        # BEGIN CHECKOUT GIT BOOTSTRAP
+        $ErrorActionPreference = 'Stop'
+        function Get-WorkingGitVersion([string]$File) {
+            $start = New-Object Diagnostics.ProcessStartInfo
+            $start.FileName = $File
+            $start.Arguments = 'version'
+            $start.WorkingDirectory = $env:AGENT_TEMPDIRECTORY
+            $start.UseShellExecute = $false
+            $start.CreateNoWindow = $true
+            $start.RedirectStandardOutput = $true
+            $start.RedirectStandardError = $true
+            $process = New-Object Diagnostics.Process
+            $process.StartInfo = $start
+            try {
+                if (-not $process.Start()) { return $null }
+                $stdout = $process.StandardOutput.ReadToEndAsync()
+                $stderr = $process.StandardError.ReadToEndAsync()
+                if (-not $process.WaitForExit(15000)) {
+                    $process.Kill()
+                    return $null
+                }
+                $version = $stdout.GetAwaiter().GetResult().Trim()
+                $null = $stderr.GetAwaiter().GetResult()
+                if ($process.ExitCode -ne 0 -or $version -notmatch '^git version (\d+)\.(\d+)\.') { return $null }
+                if ([int]$Matches[1] -lt 2 -or ([int]$Matches[1] -eq 2 -and [int]$Matches[2] -lt 31)) { return $null }
+                return $version
+            } catch {
+                return $null
+            } finally {
+                $process.Dispose()
+            }
+        }
+        Write-Host "Build agent: $env:AGENT_NAME on $env:COMPUTERNAME"
+        $candidates = @(
+            foreach ($base in @($env:ProgramFiles, ${env:ProgramFiles(x86)})) {
+                if ($base) { Join-Path $base 'Git\cmd\git.exe' }
+            }
+            Get-Command git.exe -CommandType Application -All -ErrorAction SilentlyContinue | ForEach-Object { $_.Source }
+            if ($env:AGENT_HOMEDIRECTORY) { Join-Path $env:AGENT_HOMEDIRECTORY 'externals\git\cmd\git.exe' }
+        )
+        $selected = $null
+        foreach ($candidate in ($candidates | Select-Object -Unique)) {
+            if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) { continue }
+            $version = Get-WorkingGitVersion $candidate
+            if ($version) { $selected = $candidate; break }
+            Write-Host "Git candidate cannot run or is below 2.31: $candidate"
+        }
+        if (-not $selected) {
+            throw 'No working Git for Windows 2.31+ found under the agent service account. Install or repair Git on the build agent, then start a new run.'
+        }
+        $gitDirectory = Split-Path -Parent $selected
+        Write-Host "Selected checkout Git: $selected"
+        Write-Host $version
+        Write-Host "##vso[task.prependpath]$gitDirectory"
+        # END CHECKOUT GIT BOOTSTRAP

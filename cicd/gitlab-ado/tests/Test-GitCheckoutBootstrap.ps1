@@ -1,13 +1,14 @@
 # Offline PS 5.1 checks of the actual pre-checkout inline Git selection code.
 # Does not run an ADO agent or claim to reproduce a company-host checkout failure.
+param([switch]$SharedTemplate)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $package = Split-Path -Parent $PSScriptRoot
-$yaml = [IO.File]::ReadAllText((Join-Path $package 'ado/azure-pipelines-gitlab-file-delivery.yml'))
-$match = [regex]::Match($yaml, '(?ms)^                # BEGIN CHECKOUT GIT BOOTSTRAP\r?\n(?<code>.*?)^                # END CHECKOUT GIT BOOTSTRAP')
+$relative = if ($SharedTemplate) { 'ado/templates/select-checkout-git.yml' } else { 'ado/azure-pipelines-gitlab-file-delivery.yml' }
+$yaml = [IO.File]::ReadAllText((Join-Path $package $relative))
+$match = [regex]::Match($yaml, '(?ms)^ +# BEGIN CHECKOUT GIT BOOTSTRAP\r?\n(?<code>.*?)^ +# END CHECKOUT GIT BOOTSTRAP')
 if (-not $match.Success) { throw 'Missing Git bootstrap before checkout: self.' }
-$code = [regex]::Replace($match.Groups['code'].Value, '(?m)^                ', '')
-$bootstrap = [scriptblock]::Create($code)
+$bootstrap = [scriptblock]::Create($match.Groups['code'].Value)
 $gitPath = (Get-Command git.exe -CommandType Application | Select-Object -First 1).Source
 $root = Join-Path ([IO.Path]::GetTempPath()) ('checkout git tests-' + [Guid]::NewGuid().ToString('N'))
 $envNames = @('ProgramFiles', 'ProgramFiles(x86)', 'PATH', 'AGENT_HOMEDIRECTORY', 'AGENT_TEMPDIRECTORY')
@@ -22,9 +23,11 @@ try {
     ${env:ProgramFiles(x86)} = Join-Path $root 'program files x86'
     $env:PATH = Split-Path -Parent $gitPath
 
-    $firstCheckout = $yaml.IndexOf('          - checkout: self')
-    Assert-Check ($match.Index -lt $firstCheckout) 'Git bootstrap is before VM1 checkout'
-    Assert-Check ($yaml -match '(?m)^          - name: System.PreferGitFromPath\r?\n            value: ''true''') 'VM1 checkout is configured to prefer PATH Git'
+    if (-not $SharedTemplate) {
+        $firstCheckout = $yaml.IndexOf('          - checkout: self')
+        Assert-Check ($match.Index -lt $firstCheckout) 'Git bootstrap is before VM1 checkout'
+        Assert-Check ($yaml -match '(?m)^          - name: System.PreferGitFromPath\r?\n            value: ''true''') 'VM1 checkout is configured to prefer PATH Git'
+    }
     $output = (& $bootstrap 6>&1 | Out-String)
     Assert-Check ($output -match [regex]::Escape('##vso[task.prependpath]' + (Split-Path -Parent $gitPath))) 'Real Git is selected and exported for subsequent steps'
     Assert-Check ($output -match 'git version \d+\.\d+') 'Real Git version was obtained'

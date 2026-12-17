@@ -75,7 +75,7 @@ dist/
 └── prod/
 ```
 
-每個發行目錄都包含 `azure-pipelines-azagent-smoke.yml`、`pipelines/<應用程式>/file-delivery.yml`、`templates/manual-file-delivery.yml`、`templates/system-delivery.yml`、三支共用 PS1、該環境的 `configs/` 和 `release.json`。`release.json` 記錄 profile 及各檔 SHA-256，可比對兩份輸出的共用範本和腳本。請保留維護端的 Git commit 作為版本紀錄。雜湊清單本身不提供簽章或授權。
+每個發行目錄都包含 `azure-pipelines-azagent-smoke.yml`、`pipelines/<應用程式>/file-delivery.yml`、`templates/manual-file-delivery.yml`、`templates/system-delivery.yml`、`templates/select-checkout-git.yml`、三支共用 PS1、該環境的 `configs/` 和 `release.json`。`release.json` 記錄 profile 及各檔 SHA-256，可比對兩份輸出的共用範本和腳本。請保留維護端的 Git commit 作為版本紀錄。雜湊清單本身不提供簽章或授權。
 
 `dist/` 為本機產物。修改來源設定後重新產生，已移除的應用程式會從對應發行目錄移除。若輸出內有手動變更，工具會停止覆寫。先將該目錄移到 `dist/` 外保留，核對並將需要的變更移回來源後再產生。
 

@@ -34,11 +34,12 @@
 
 使用[雙 Server 發行工具](ado-shared-cicd.md)時，請直接使用產生的 `/pipelines/<應用程式>/file-delivery.yml`。選擇環境後，SIT 使用專案設定的 `master` 或 `main`，UAT 使用 `pre-production`，正式環境使用 `production`。可跳過以下手動複製與編輯入口的步驟，表格中的 GitLab 來源分支欄位只適用於獨立入口。
 
-從 [ado 目錄](../../cicd/gitlab-ado/ado/) 複製以下五個檔案至受控的 Azure Repos 根目錄，保留相對路徑。原有其他流程若共用腳本，先在測試分支驗證。
+從 [ado 目錄](../../cicd/gitlab-ado/ado/) 複製以下六個檔案至受控的 Azure Repos 根目錄，保留相對路徑。原有其他流程若共用腳本，先在測試分支驗證。
 
 ```text
 azure-pipelines-manual-file-delivery.yml
  templates/manual-file-delivery.yml
+ templates/select-checkout-git.yml
  scripts/Get-GitLabSource.ps1
  scripts/New-GitLabSourcePackage.ps1
  scripts/Copy-GitLabSourcePackage.ps1
@@ -66,6 +67,12 @@ azure-pipelines-manual-file-delivery.yml
 若要一次交付給同一環境的 7 台 VM，請先核對 Resources 名單。選 `環境內全部 VM`，VM 資源名稱和 VM 標籤都保留 `-`。同時交付上限可選 `1`、`2`、`3`、`5`、`7` 或 `100%`。上限只控制每批數量，環境內若有第 8 台也會收到。只送指定 7 台請用專屬標籤。每台 VM 的服務帳號都需要目的目錄的寫入權限。
 
 **「GitLab 檔案或目錄」預設為半形句點 `.`，代表整個 Repo。** 若只要交付單一檔案或目錄，請將 `.` 改成對應的相對路徑。ZIP 會保留該版本所有 Git 追蹤的一般檔案及原有目錄結構，不含 `.git` 和歷史紀錄。聯合交付時只會打包勾選的 Repo。若使用舊版腳本，請先更新 Azure Repos 裡的 `scripts/New-GitLabSourcePackage.ps1` 和 `scripts/Copy-GitLabSourcePackage.ps1`。
+
+### 簽出 CICD-Automation 時出現 gitVersion 為空
+
+若「從指定版本建立一份 ZIP」在 `git version` 後顯示 `error launching git`，請先查看 Build Agent。此時尚未執行 GitLab 取碼。更新 Azure Repos 的 `templates/select-checkout-git.yml` 以及使用中的 `templates/manual-file-delivery.yml` 或 `templates/system-delivery.yml`，從更新後的分支開新 Run。
+
+「簽出 Azure Repos 前檢查並選擇 Git」依序測試 Program Files、Agent 服務帳號的 PATH 和 Agent 內附 Git。確認 `Selected checkout Git` 路徑與版本。若顯示 `No working Git for Windows 2.31+`，請在該 Build Agent 主機修復內附 Git 或安裝 Git for Windows 2.31 以上，確認服務帳號可以執行。若變更系統 PATH，重啟對應的 Agent 服務再開新 Run。
 
 ## 4　核對結果與重跑
 

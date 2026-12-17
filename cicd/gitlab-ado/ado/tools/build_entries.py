@@ -15,7 +15,7 @@ BINDINGS = ('repositoryUrl', 'variableGroup', 'poolName', 'agentName')
 CHOICES = {'environmentName': 'environments', 'destination': 'destinations'}
 PROFILES = ('nonprod', 'prod')
 SHARED = ('azure-pipelines-azagent-smoke.yml', 'templates/manual-file-delivery.yml',
-          'templates/system-delivery.yml',
+          'templates/system-delivery.yml', 'templates/select-checkout-git.yml',
           'scripts/Get-GitLabSource.ps1', 'scripts/New-GitLabSourcePackage.ps1',
           'scripts/Copy-GitLabSourcePackage.ps1')
 

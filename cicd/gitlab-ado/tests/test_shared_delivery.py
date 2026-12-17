@@ -36,7 +36,7 @@ class SharedDeliveryTests(unittest.TestCase):
             data = json.loads((folder / 'release.json').read_bytes())
             self.assertEqual(data['profile'], profile)
             shared[profile] = {k: v for k, v in data['sha256'].items() if not k.startswith(('configs/', 'pipelines/'))}
-            self.assertEqual(len(shared[profile]), 6)
+            self.assertEqual(len(shared[profile]), 7)
             entry = yaml.safe_load((folder / self.entry).read_bytes())
             fields = {p['name']: p for p in entry['parameters']}
             stage = entry['stages'][0]
@@ -62,6 +62,22 @@ class SharedDeliveryTests(unittest.TestCase):
                         key = "${{ if eq(parameters.environmentName, '" + name + "') }}"
                         self.assertEqual(params[key], {'sourceRef': 'refs/heads/' + branch})
         self.assertEqual(shared['prod'], shared['nonprod'])
+
+    def test_package_git_check_before_checkout(self):
+        self.generate()
+        for profile in ('nonprod', 'prod'):
+            folder = self.dist / profile / 'templates'
+            for name in ('manual-file-delivery.yml', 'system-delivery.yml'):
+                package = yaml.safe_load((folder / name).read_bytes())['stages'][0]
+                job = package['jobs'][-1]
+                if 'job' not in job:
+                    job = next(iter(job.values()))[0]
+                self.assertEqual(job['steps'][0], {'template': 'select-checkout-git.yml'})
+                self.assertEqual(job['steps'][1]['checkout'], 'self')
+                self.assertIn({'name': 'System.PreferGitFromPath', 'value': 'true'}, job['variables'])
+                probe = yaml.safe_load((folder / job['steps'][0]['template']).read_bytes())['steps'][0]
+                self.assertEqual(probe['inputs']['workingDirectory'], '$(Agent.TempDirectory)')
+                self.assertIn('##vso[task.prependpath]', probe['inputs']['script'])
 
     def test_joint_selection(self):
         self.generate()
