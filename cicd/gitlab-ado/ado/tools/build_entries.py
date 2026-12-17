@@ -14,9 +14,11 @@ BASE = 'azure-pipelines-manual-file-delivery.yml'
 BINDINGS = ('repositoryUrl', 'variableGroup', 'poolName', 'agentName')
 CHOICES = {'environmentName': 'environments', 'destination': 'destinations'}
 PROFILES = ('nonprod', 'prod')
-SHARED = ('azure-pipelines-azagent-smoke.yml', 'templates/manual-file-delivery.yml',
+SHARED = ('azure-pipelines-azagent-smoke.yml', 'azure-pipelines-windows-services.yml',
+          'templates/manual-file-delivery.yml',
           'templates/system-delivery.yml', 'templates/select-checkout-git.yml',
           'scripts/Get-GitLabSource.ps1', 'scripts/New-GitLabSourcePackage.ps1',
+          'templates/windows-services.yml', 'scripts/Invoke-WindowsServices.ps1',
           'scripts/Copy-GitLabSourcePackage.ps1')
 
 

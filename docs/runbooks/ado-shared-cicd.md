@@ -75,7 +75,7 @@ dist/
 └── prod/
 ```
 
-每個發行目錄都包含 `azure-pipelines-azagent-smoke.yml`、`pipelines/<應用程式>/file-delivery.yml`、`templates/manual-file-delivery.yml`、`templates/system-delivery.yml`、`templates/select-checkout-git.yml`、三支共用 PS1、該環境的 `configs/` 和 `release.json`。`release.json` 記錄 profile 及各檔 SHA-256，可比對兩份輸出的共用範本和腳本。請保留維護端的 Git commit 作為版本紀錄。雜湊清單本身不提供簽章或授權。
+每個發行目錄都包含 `azure-pipelines-azagent-smoke.yml`、`azure-pipelines-windows-services.yml`、`pipelines/<應用程式>/file-delivery.yml`、`templates/manual-file-delivery.yml`、`templates/system-delivery.yml`、`templates/select-checkout-git.yml`、`templates/windows-services.yml`、四支共用 PS1、該環境的 `configs/` 和 `release.json`。`release.json` 記錄 profile 及各檔 SHA-256，可比對兩份輸出的共用範本和腳本。請保留維護端的 Git commit 作為版本紀錄。雜湊清單本身不提供簽章或授權。
 
 `dist/` 為本機產物。修改來源設定後重新產生，已移除的應用程式會從對應發行目錄移除。若輸出內有手動變更，工具會停止覆寫。先將該目錄移到 `dist/` 外保留，核對並將需要的變更移回來源後再產生。
 
@@ -86,3 +86,23 @@ dist/
 3. 在 Library、取碼 pool 及 Environment 只授權對應 Pipeline。依[手動交付與 VM 驗收](ado-manual-vm-delivery.md)先測 SIT 單台，再驗 UAT。共用主機時注意「環境內全部 VM」會涵蓋其他應用程式的主機，標籤只提供篩選功能。
 4. 測試通過後，核對同版 `dist/prod/` 的共用檔案雜湊，將其內容透過正式端 PR 發行。正式環境請在 **Pipelines → Environments → 目標環境 → Approvals and checks** 設置核准群組並禁止自行核准。另確認 Pipeline permissions、允許執行的 Azure Repos 分支、Agent 服務帳號與目錄權限。正式端若無 Smoke 需求，無須授權 Smoke 使用正式 Environment。
 5. 正式交付前核對本次 `selected-files` 的來源 SHA、套件與目標範圍。兩台 Server 各自抓取 GitLab 並打包，工具版本相同也無法保證不同 GitLab 分支的應用程式內容相同。
+
+## 4　管理 Windows 服務
+
+用 Existing Azure Pipelines YAML file 建立 `/azure-pipelines-windows-services.yml`，授權目標 Environment。每台 VM 會簽出 CICD-Automation，使用 `templates/windows-services.yml` 與 `scripts/Invoke-WindowsServices.ps1`，無須連 GitLab。更新時一併發行這三個檔案和 `release.json`。
+
+先選 SIT 單台 VM，使用 `Get-Service | Select-Object Name, DisplayName, Status` 查詢。填入 **Name** 欄，永遠按啟動順序排列，例如 `WAS,W3SVC`。每台 VM 都使用同一份清單，預設逐台執行。每台 VM 各自預檢，並行中的其他 VM 不會因某台失敗立即停止。
+
+| 操作模式 | 每台 VM 的處理方式 |
+|---|---|
+| 僅檢查服務狀態（預設） | 檢查整份清單，任一服務未運行就回報失敗 |
+| 確保服務全部啟動 | 跳過運行中的服務，依序啟動已停止的服務 |
+| 重新啟動全部服務 | 反向停止運行中的服務，再正向啟動全部服務 |
+| 僅重新啟動原本運行中的服務 | 反向停止、正向啟動，原先停止的維持停止 |
+| 停止全部服務 | 反向停止，跳過已停止的服務 |
+
+停止或重啟須勾選中斷確認。變更前會檢查 Windows 已知相依關係與服務狀態。遇到暫停或轉換中的服務，待狀態穩定後再操作。操作逾時預設每次 60 秒，每次啟動後預設再觀察 5 秒。`Running` 只代表 Windows 回報的狀態，應用程式可用性需另行驗證。
+
+找不到服務預設失敗。選「警告並跳過」仍會在整台都找不到指定服務時失敗。執行中途失敗會中止該台後續操作，不自動復原。請在 ADO 工作紀錄或每台 VM 的 `service-report.csv`、`service-report.json` 核對 Initial、Final、Detail 和 Recovery，再決定是否恢復服務。
+
+正式環境應限制排程及分支權限，透過 Windows 服務 ACL 只授予 azagent 帳號管理指定服務的權限。審核時請核對模式、主機範圍、服務順序與並行數。逐台重啟仍可能中斷流量。

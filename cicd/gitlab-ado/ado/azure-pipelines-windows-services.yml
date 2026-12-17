@@ -1,0 +1,92 @@
+trigger: none
+pr: none
+
+parameters:
+  - name: environmentName
+    displayName: 環境名稱（例如 SIT-DC1）
+    type: string
+  - name: targetMode
+    displayName: 檢查範圍
+    type: string
+    default: 指定單台 VM
+    values: [指定單台 VM, 環境內全部 VM, 依標籤篩選]
+  - name: vmName
+    displayName: VM 資源名稱（僅限指定單台，其餘保留 -）
+    type: string
+    default: '-'
+  - name: tags
+    displayName: VM 標籤（以半形逗號分隔，未篩選時保留 -）
+    type: string
+    default: '-'
+  - name: maxParallel
+    displayName: 同時執行的 VM 上限（每台 VM 內的服務一律依序處理）
+    type: string
+    default: '1'
+    values: ['1', '2', '3', '5', '7', '100%']
+  - name: operation
+    displayName: 操作模式
+    type: string
+    default: 僅檢查服務狀態
+    values: [僅檢查服務狀態, 確保服務全部啟動, 重新啟動全部服務, 僅重新啟動原本運行中的服務, 停止全部服務]
+  - name: serviceNames
+    displayName: 服務名稱（依啟動順序，以半形逗號分隔，例如 WAS,W3SVC）
+    type: string
+  - name: waitSeconds
+    displayName: 單一服務啟動或停止逾時（秒）
+    type: string
+    default: '60'
+    values: ['15', '30', '60', '120', '180', '300', '600']
+  - name: stableSeconds
+    displayName: 每個服務啟動後穩定觀察時間（秒）
+    type: string
+    default: '5'
+    values: ['0', '3', '5', '10', '15', '30', '60']
+  - name: missingPolicy
+    displayName: 找不到指定服務時
+    type: string
+    default: 視為失敗
+    values: [視為失敗, 警告並跳過]
+  - name: confirmed
+    displayName: 我已確認本次操作可能造成服務中斷（停止或重啟時必勾）
+    type: boolean
+    default: false
+
+jobs:
+  - deployment: WindowsServices
+    displayName: ${{ parameters.operation }}｜${{ parameters.environmentName }}｜${{ parameters.targetMode }}
+    ${{ if and(notIn(parameters.operation, '僅檢查服務狀態', '確保服務全部啟動'), not(parameters.confirmed)) }}:
+      ERROR_停止或重新啟動前請勾選中斷確認: true
+    ${{ if and(eq(parameters.targetMode, '指定單台 VM'), or(in(replace(parameters.vmName, ' ', ''), '', '-'), contains(parameters.vmName, '$('))) }}:
+      ERROR_請填寫單台_VM_資源名稱: true
+    ${{ if and(eq(parameters.targetMode, '依標籤篩選'), or(in(replace(replace(parameters.tags, ' ', ''), ',', ''), '', '-'), contains(parameters.tags, '$('))) }}:
+      ERROR_請填寫_VM_標籤: true
+    ${{ if and(ne(parameters.targetMode, '指定單台 VM'), ne(parameters.vmName, '-')) }}:
+      ERROR_請將_VM_資源名稱改回半形減號: true
+    ${{ if and(ne(parameters.targetMode, '依標籤篩選'), ne(parameters.tags, '-')) }}:
+      ERROR_請將_VM_標籤改回半形減號: true
+    ${{ if contains(parameters.serviceNames, '$(') }}:
+      ERROR_請直接填寫服務名稱: true
+    environment:
+      name: ${{ parameters.environmentName }}
+      resourceType: virtualMachine
+      ${{ if eq(parameters.targetMode, '指定單台 VM') }}:
+        resourceName: ${{ parameters.vmName }}
+      ${{ if eq(parameters.targetMode, '依標籤篩選') }}:
+        tags: ${{ parameters.tags }}
+    strategy:
+      rolling:
+        maxParallel: ${{ parameters.maxParallel }}
+        deploy:
+          steps:
+            - download: none
+            - checkout: self
+              clean: true
+              persistCredentials: false
+            - template: templates/windows-services.yml
+              parameters:
+                operation: ${{ parameters.operation }}
+                serviceNames: ${{ parameters.serviceNames }}
+                confirmed: ${{ parameters.confirmed }}
+                missingPolicy: ${{ parameters.missingPolicy }}
+                waitSeconds: ${{ parameters.waitSeconds }}
+                stableSeconds: ${{ parameters.stableSeconds }}

@@ -36,7 +36,13 @@ class SharedDeliveryTests(unittest.TestCase):
             data = json.loads((folder / 'release.json').read_bytes())
             self.assertEqual(data['profile'], profile)
             shared[profile] = {k: v for k, v in data['sha256'].items() if not k.startswith(('configs/', 'pipelines/'))}
-            self.assertEqual(len(shared[profile]), 7)
+            self.assertEqual(len(shared[profile]), 10)
+            self.assertIn('scripts/Invoke-WindowsServices.ps1', shared[profile])
+            service = yaml.safe_load((folder / 'azure-pipelines-windows-services.yml').read_bytes())
+            steps = service['jobs'][0]['strategy']['rolling']['deploy']['steps']
+            template = yaml.safe_load((folder / steps[-1]['template']).read_bytes())
+            self.assertEqual(set(steps[-1]['parameters']), {p['name'] for p in template['parameters']})
+            self.assertIn('azure-pipelines-windows-services.yml', shared[profile])
             entry = yaml.safe_load((folder / self.entry).read_bytes())
             fields = {p['name']: p for p in entry['parameters']}
             stage = entry['stages'][0]
