@@ -36,12 +36,21 @@ class SharedDeliveryTests(unittest.TestCase):
             data = json.loads((folder / 'release.json').read_bytes())
             self.assertEqual(data['profile'], profile)
             shared[profile] = {k: v for k, v in data['sha256'].items() if not k.startswith(('configs/', 'pipelines/'))}
-            self.assertEqual(len(shared[profile]), 10)
-            self.assertIn('scripts/Invoke-WindowsServices.ps1', shared[profile])
+            self.assertEqual(len(shared[profile]), 12)
+            self.assertIn('scripts/New-WindowsServicesHtmlReport.ps1', shared[profile])
+            self.assertIn('templates/windows-services-report.yml', shared[profile])
             service = yaml.safe_load((folder / 'azure-pipelines-windows-services.yml').read_bytes())
             steps = service['jobs'][0]['strategy']['rolling']['deploy']['steps']
             template = yaml.safe_load((folder / steps[-1]['template']).read_bytes())
             self.assertEqual(set(steps[-1]['parameters']) | {'servicePlan'}, {p['name'] for p in template['parameters']})
+            report_template = yaml.safe_load((folder / 'templates/windows-services-report.yml').read_bytes())
+            self.assertEqual(report_template['jobs'][0]['dependsOn'], 'WindowsServices')
+            self.assertEqual(report_template['jobs'][0]['condition'], 'always()')
+            report_steps = report_template['jobs'][0]['steps']
+            self.assertEqual(report_steps[0]['template'], 'select-checkout-git.yml')
+            self.assertEqual(report_steps[1]['checkout'], 'self')
+            self.assertEqual(report_steps[2]['inputs']['itemPattern'], '**/service-report.json')
+            self.assertTrue(report_steps[2]['continueOnError'])
             self.assertIn('azure-pipelines-windows-services.yml', shared[profile])
             entry = yaml.safe_load((folder / self.entry).read_bytes())
             fields = {p['name']: p for p in entry['parameters']}
@@ -265,7 +274,78 @@ class SharedDeliveryTests(unittest.TestCase):
                                 cwd=folder, env=env, capture_output=True)
         self.assertEqual(result.returncode, 0, result.stderr.decode(errors='replace'))
         report = json.loads(next(folder.glob('*/service-report.json')).read_bytes())
-        self.assertEqual((report[0]['Mode'], report[0]['Result']), ('僅檢查服務狀態', 'Passed'))
+        self.assertEqual((report['Metadata']['Mode'], report['Services'][0]['Result']), ('僅檢查服務狀態', 'Passed'))
+
+    @unittest.skipUnless(shutil.which('powershell'), 'Requires Windows PowerShell')
+    def test_html_report_aggregates_vm_reports(self):
+        import os
+        self.generate()
+        folder = self.dist / 'nonprod'
+        input_dir = folder / 'windows-services-input'
+        output_dir = folder / 'artifact-staging/windows-services-report'
+        input_dir.mkdir()
+        reports = [
+            {'SchemaVersion': 1, 'Metadata': {'HostName': 'AP01', 'ResourceName': 'VM01', 'EnvironmentName': 'SIT-DC1', 'Run': '42', 'Mode': '僅檢查服務狀態', 'DurationSeconds': 1.2}, 'Services': [
+                {'Order': 1, 'Name': 'Core', 'Initial': 'Running', 'Target': 'Running', 'Final': 'Running', 'Actions': '', 'DurationSeconds': 0, 'Result': 'Passed', 'Detail': '', 'Recovery': ''}]},
+            {'SchemaVersion': 1, 'Metadata': {'HostName': 'AP02', 'ResourceName': 'VM02', 'EnvironmentName': 'SIT-DC1', 'Run': '42', 'Mode': '僅檢查服務狀態', 'DurationSeconds': 2.4}, 'Services': [
+                {'Order': 1, 'Name': 'Core', 'Initial': 'Running', 'Target': 'Running', 'Final': 'Stopped', 'Actions': '', 'DurationSeconds': 0, 'Result': 'Failed', 'Detail': '<img src=x onerror=alert(1)>', 'Recovery': '請核對原始狀態 Running'}]}
+        ]
+        for index, report in enumerate(reports, 1):
+            artifact = input_dir / f'services-VM0{index}'
+            artifact.mkdir()
+            (artifact / 'service-report.json').write_text(json.dumps(report, ensure_ascii=False), encoding='utf-8-sig')
+        template = yaml.safe_load((folder / 'templates/windows-services-report.yml').read_bytes())
+        inline = template['jobs'][0]['steps'][-1]['inputs']['script']
+        task_script = folder / 'report-task.ps1'
+        task_script.write_bytes(inline.encode('ascii'))
+        env = dict(os.environ, BUILD_BUILDID='42', REPORT_DEPLOYMENT_RESULT='Succeeded', BUILD_SOURCESDIRECTORY=str(folder), BUILD_ARTIFACTSTAGINGDIRECTORY=str(folder / 'artifact-staging'),
+                   PIPELINE_WORKSPACE=str(folder), AGENT_TEMPDIRECTORY=str(folder), REPORT_ENVIRONMENT='SIT-DC1',
+                   REPORT_TARGET_MODE='環境內全部 VM', REPORT_VM_NAME='-', REPORT_TAGS='-',
+                   REPORT_OPERATION='僅檢查服務狀態', REPORT_RUN_ID='42', REPORT_REQUESTED_BY='Revision Tester')
+        result = subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(task_script)],
+                                cwd=folder, env=env, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr.decode(errors='replace'))
+        summary = json.loads((output_dir / 'summary.json').read_text(encoding='utf-8-sig'))
+        self.assertEqual((summary['summary']['status'], summary['summary']['vmTotal'], summary['summary']['servicesFailed']), ('FAIL', 2, 1))
+        html = (output_dir / 'index.html').read_text(encoding='utf-8-sig')
+        self.assertIn('VM01', html)
+        self.assertIn('VM 失敗', html)
+        self.assertIn('\\u003cimg src=x onerror=alert(1)\\u003e', html)
+        self.assertNotIn('<img src=x onerror=alert(1)>', html)
+        self.assertTrue((output_dir / 'summary.csv').exists())
+        self.assertIn('##vso[artifact.upload containerfolder=windows-services-report;artifactname=windows-services-report;]',
+                      result.stdout.decode('utf-8', errors='replace'))
+        reports[1]['Services'][0].update(Result='Passed', Final='Running', Detail='')
+        second_report = input_dir / 'services-VM02/service-report.json'
+        second_report.write_text(json.dumps(reports[1], ensure_ascii=False), encoding='utf-8-sig')
+        rerun = subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(task_script)],
+                               cwd=folder, env=env, capture_output=True)
+        self.assertEqual(rerun.returncode, 0, rerun.stderr.decode(errors='replace'))
+        complete = json.loads((output_dir / 'summary.json').read_text(encoding='utf-8-sig'))
+        self.assertIsNone(complete['summary']['vmMissing'])
+        self.assertEqual(complete['summary']['status'], 'UNVERIFIED')
+        self.assertEqual(complete['context']['requestedBy'], 'Revision Tester')
+        self.assertIn('UNVERIFIED', complete['context']['collectionNote'])
+
+    @unittest.skipUnless(shutil.which('powershell'), 'Requires Windows PowerShell')
+    def test_html_report_marks_missing_vm(self):
+        self.generate()
+        folder = self.dist / 'nonprod'
+        input_dir = folder / 'empty-report-input'
+        output_dir = folder / 'missing-report-output'
+        input_dir.mkdir()
+        script = folder / 'scripts/New-WindowsServicesHtmlReport.ps1'
+        result = subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(script),
+                                 '-InputDirectory', str(input_dir), '-OutputDirectory', str(output_dir),
+                                 '-EnvironmentName', 'SIT-DC1', '-TargetMode', '指定單台 VM',
+                                 '-RequestedVm', 'SIT-VM-01', '-Operation', '僅檢查服務狀態', '-RunId', '43'],
+                                cwd=folder, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr.decode(errors='replace'))
+        summary = json.loads((output_dir / 'summary.json').read_text(encoding='utf-8-sig'))
+        self.assertEqual((summary['summary']['status'], summary['summary']['vmTotal'], summary['summary']['vmMissing']), ('MISSING', 1, 1))
+        self.assertIn('SIT-VM-01', (output_dir / 'index.html').read_text(encoding='utf-8-sig'))
+        self.assertEqual((output_dir / 'summary.csv').read_text(encoding='utf-8-sig').splitlines()[0],
+                         '"ResourceName","HostName","Status","Services","Passed","Failed","Skipped","Aborted","DurationSeconds","SourceReport"')
 
     def test_optional_service_settings(self):
         config = yaml.safe_load(self.config.read_bytes())

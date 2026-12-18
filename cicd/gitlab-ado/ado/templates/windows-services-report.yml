@@ -1,0 +1,73 @@
+parameters:
+  - { name: reportPoolName, type: string, default: Default }
+  - { name: reportAgentName, type: string, default: '-' }
+  - { name: environmentName, type: string }
+  - { name: targetMode, type: string }
+  - { name: vmName, type: string }
+  - { name: tags, type: string }
+  - { name: operation, type: string }
+
+jobs:
+  - job: WindowsServicesReport
+    displayName: 產生 Windows 服務整體報告
+    dependsOn: WindowsServices
+    condition: always()
+    pool:
+      name: ${{ parameters.reportPoolName }}
+      ${{ if ne(parameters.reportAgentName, '-') }}:
+        demands:
+          - Agent.Name -equals ${{ parameters.reportAgentName }}
+    variables:
+      System.PreferGitFromPath: 'true'
+      deploymentResult: $[ dependencies.WindowsServices.result ]
+    workspace:
+      clean: all
+    steps:
+      - template: select-checkout-git.yml
+      - checkout: self
+        clean: true
+        persistCredentials: false
+      - task: DownloadBuildArtifacts@1
+        displayName: 收集各 VM 的服務報告
+        continueOnError: true
+        inputs:
+          buildType: current
+          downloadType: specific
+          itemPattern: '**/service-report.json'
+          downloadPath: '$(Pipeline.Workspace)/windows-services-input'
+          cleanDestinationFolder: true
+      - task: PowerShell@2
+        displayName: 產生 HTML、CSV 及 JSON 整體報告
+        condition: always()
+        env:
+          REPORT_DEPLOYMENT_RESULT: $(deploymentResult)
+          REPORT_ENVIRONMENT: ${{ parameters.environmentName }}
+          REPORT_TARGET_MODE: ${{ parameters.targetMode }}
+          REPORT_VM_NAME: ${{ parameters.vmName }}
+          REPORT_TAGS: ${{ parameters.tags }}
+          REPORT_OPERATION: ${{ parameters.operation }}
+          REPORT_RUN_ID: $(Build.BuildNumber)
+          REPORT_REQUESTED_BY: $(Build.RequestedFor)
+        inputs:
+          targetType: inline
+          pwsh: false
+          script: |
+            $ErrorActionPreference = 'Stop'
+            $inputDirectory = Join-Path $env:PIPELINE_WORKSPACE 'windows-services-input'
+            $outputDirectory = Join-Path $env:BUILD_ARTIFACTSTAGINGDIRECTORY 'windows-services-report'
+            $sourcePath = Join-Path $env:BUILD_SOURCESDIRECTORY 'scripts\New-WindowsServicesHtmlReport.ps1'
+            $scriptPath = Join-Path $env:AGENT_TEMPDIRECTORY ("report-" + [guid]::NewGuid() + '.ps1')
+            try {
+              $utf8 = [Text.UTF8Encoding]::new($true, $true)
+              [IO.File]::WriteAllText($scriptPath, [IO.File]::ReadAllText($sourcePath, $utf8), $utf8)
+              & $scriptPath -InputDirectory $inputDirectory -OutputDirectory $outputDirectory `
+                -EnvironmentName $env:REPORT_ENVIRONMENT -TargetMode $env:REPORT_TARGET_MODE `
+                -RequestedVm $env:REPORT_VM_NAME -RequestedTags $env:REPORT_TAGS `
+                -Operation $env:REPORT_OPERATION -RunId $env:REPORT_RUN_ID -RequestedBy $env:REPORT_REQUESTED_BY
+            } finally {
+              Remove-Item -LiteralPath $scriptPath -Force -ErrorAction SilentlyContinue
+              if (Test-Path -LiteralPath $outputDirectory) {
+                $path = $outputDirectory.Replace('%','%AZP25').Replace(';','%3B').Replace(']','%5D')
+                Write-Host "##vso[artifact.upload containerfolder=windows-services-report;artifactname=windows-services-report;]$path"
+              }
+            }

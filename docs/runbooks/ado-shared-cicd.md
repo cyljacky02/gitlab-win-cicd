@@ -75,7 +75,7 @@ dist/
 └── prod/
 ```
 
-每個發行目錄都包含 `azure-pipelines-azagent-smoke.yml`、`azure-pipelines-windows-services.yml`、`pipelines/<應用程式>/file-delivery.yml`、`templates/manual-file-delivery.yml`、`templates/system-delivery.yml`、`templates/select-checkout-git.yml`、`templates/windows-services.yml`、四支共用 PS1、該環境的 `configs/` 和 `release.json`。`release.json` 記錄 profile 及各檔 SHA-256，可比對兩份輸出的共用範本和腳本。請保留維護端的 Git commit 作為版本紀錄。雜湊清單本身不提供簽章或授權。
+每個發行目錄都包含 `azure-pipelines-azagent-smoke.yml`、`azure-pipelines-windows-services.yml`、`pipelines/<應用程式>/file-delivery.yml`、`templates/manual-file-delivery.yml`、`templates/system-delivery.yml`、`templates/select-checkout-git.yml`、`templates/windows-services.yml`、`templates/windows-services-report.yml`、五支共用 PS1、該環境的 `configs/` 和 `release.json`。`release.json` 記錄 profile 及各檔 SHA-256，可比對兩份輸出的共用範本和腳本。請保留維護端的 Git commit 作為版本紀錄。雜湊清單本身不提供簽章或授權。
 
 `dist/` 為本機產物。修改來源設定後重新產生，已移除的應用程式會從對應發行目錄移除。若輸出內有手動變更，工具會停止覆寫。先將該目錄移到 `dist/` 外保留，核對並將需要的變更移回來源後再產生。
 
@@ -117,7 +117,7 @@ windowsServices:
 
 ### 通用手動入口
 
-用 Existing Azure Pipelines YAML file 建立 `/azure-pipelines-windows-services.yml`，授權目標 Environment。每台 VM 會簽出 CICD-Automation，使用 `templates/windows-services.yml` 與 `scripts/Invoke-WindowsServices.ps1`，無須連 GitLab。更新時一併發行這三個檔案和 `release.json`。
+用 Existing Azure Pipelines YAML file 建立 `/azure-pipelines-windows-services.yml`，授權目標 Environment。每台 VM 會簽出 CICD-Automation，使用 `templates/windows-services.yml`、`scripts/Invoke-WindowsServices.ps1` 產生逐台服務報告。後續彙整 Job 使用 `templates/windows-services-report.yml`、`scripts/New-WindowsServicesHtmlReport.ps1`，並使用執行時指定的 Windows Build Agent Pool 和選填的 Agent 名稱。全程無須連 GitLab。
 
 先選 SIT 單台 VM，使用 `Get-Service | Select-Object Name, DisplayName, Status` 查詢。填入 **Name** 欄，永遠按啟動順序排列，例如 `WAS,W3SVC`。每台 VM 都使用同一份清單。
 
@@ -135,6 +135,23 @@ windowsServices:
 
 停止或重啟須勾選中斷確認。變更前會檢查 Windows 已知相依關係與服務狀態。遇到暫停或轉換中的服務，待狀態穩定後再操作。操作逾時預設每次 60 秒，每次啟動後預設再觀察 5 秒。`Running` 只代表 Windows 回報的狀態，應用程式可用性需另行驗證。
 
-找不到服務預設失敗。選「警告並跳過」仍會在整台都找不到指定服務時失敗。執行中途失敗會中止該台後續操作，不自動復原。請在 ADO 工作紀錄或每台 VM 的 `service-report.csv`、`service-report.json` 核對 Initial、Final、Detail 和 Recovery，再決定是否恢復服務。
+### 查看多台 VM 的離線報告
+
+請先授權服務 Pipeline 使用對應的 Windows Build Agent Pool。專案入口沿用 config 的 `poolName` 和 `agentName`。`WindowsServicesReport` Job 會在服務操作結束後嘗試執行，包含操作失敗時。從該次 Pipeline 的 Artifacts 下載 `windows-services-report`，解壓後用瀏覽器開啟 `index.html`。逐台 `service-report.json` 已改為包含 `Metadata` 和 `Services` 的物件，原本讀取陣列的工具請改讀 `Services`。
+
+```text
+windows-services-report/
+├── index.html       # 可搜尋、篩選、展開 VM 詳細資料的離線報告
+├── summary.csv      # 每台 VM 的彙總
+└── summary.json     # 完整彙總資料
+```
+
+HTML 報告會顯示環境、操作模式、VM 報告數、服務統計、成功／警告／失敗／未回報狀態，以及每台 VM 的服務明細。點開 VM 可查看執行前後狀態、操作、錯誤和 `Recovery` 提示；可用搜尋框尋找 VM 或服務，也能列印或另存 PDF。報告不載入外部 CSS、JavaScript 或字型。
+
+指定單台 VM 時，彙整 Job 能判定該 VM 是否未回報。選擇整個 Environment 或標籤時，ADO 不會把完整匹配 VM 清單提供給報告 Job，因此即使已回報 VM 全部成功，整體結果仍標示 `UNVERIFIED`，不能解讀為已確認所有目標 VM 都成功。請從 ADO Deployment Job 確認目標 VM 是否都有執行；服務失敗或報告遺漏仍會優先顯示 `FAIL` 或 `MISSING`。
+
+正式環境請把 `windows-services-report` Artifact 與原始 VM Artifact 一起保留，作為核准和事後稽核依據。
+
+找不到服務預設失敗。選「警告並跳過」仍會在整台都找不到指定服務時失敗。執行中途失敗會中止該台後續操作，不自動復原。請在 ADO 工作紀錄或 HTML 報告的 `Recovery` 提示核對原始狀態，再決定是否恢復服務。
 
 正式環境應限制排程及分支權限，透過 Windows 服務 ACL 只授予 azagent 帳號管理指定服務的權限。審核時請核對模式、主機範圍、服務順序與並行數。逐台重啟仍可能中斷流量。

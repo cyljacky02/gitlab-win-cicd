@@ -50,7 +50,8 @@ steps:
             -TimeoutSeconds $env:SERVICE_TIMEOUT -StableSeconds $env:SERVICE_STABLE -ReportDirectory $folder
         } finally {
           Remove-Item -LiteralPath $scriptPath -Force -ErrorAction SilentlyContinue
-          $artifact = "services-$env:COMPUTERNAME-$env:AGENT_ID-$env:SYSTEM_JOBATTEMPT"
+          $safeMachine = $env:COMPUTERNAME -replace '[^A-Za-z0-9_.-]', '_'
+          $artifact = "services-$safeMachine-$env:AGENT_ID-$env:SYSTEM_JOBATTEMPT"
           foreach ($file in Get-ChildItem -LiteralPath $folder -File -ErrorAction SilentlyContinue) {
             Write-Host "##vso[artifact.upload containerfolder=$artifact;artifactname=$artifact;]$($file.FullName)"
           }

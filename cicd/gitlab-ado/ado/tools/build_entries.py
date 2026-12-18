@@ -18,7 +18,8 @@ SHARED = ('azure-pipelines-azagent-smoke.yml', 'azure-pipelines-windows-services
           'templates/manual-file-delivery.yml',
           'templates/system-delivery.yml', 'templates/select-checkout-git.yml',
           'scripts/Get-GitLabSource.ps1', 'scripts/New-GitLabSourcePackage.ps1',
-          'templates/windows-services.yml', 'scripts/Invoke-WindowsServices.ps1',
+          'templates/windows-services.yml', 'templates/windows-services-report.yml',
+          'scripts/Invoke-WindowsServices.ps1', 'scripts/New-WindowsServicesHtmlReport.ps1',
           'scripts/Copy-GitLabSourcePackage.ps1')
 
 
@@ -167,7 +168,7 @@ def service_list(names):
     return ','.join(names)
 
 
-def service_entry(root, settings, environments):
+def service_entry(root, settings, environments, report_pool, report_agent):
     if isinstance(settings, list):
         settings = {name: settings for name in environments}
     if not isinstance(settings, dict) or not settings or not settings.keys() <= set(environments):
@@ -175,9 +176,14 @@ def service_entry(root, settings, environments):
     entry = yaml.safe_load((root / 'azure-pipelines-windows-services.yml').read_bytes())
     fields = {p['name']: p for p in entry['parameters']}
     fields['environmentName'].update(displayName='服務環境與機房', values=list(settings), default=next(iter(settings)))
-    entry['parameters'].remove(fields['serviceNames'])
+    entry['parameters'] = [p for p in entry['parameters']
+                           if p['name'] not in {'serviceNames', 'reportPoolName', 'reportAgentName'}]
     job = entry['jobs'][0]
     del job["${{ if contains(parameters.serviceNames, '$(') }}"]
+    report_job = entry['jobs'][1]
+    report_job['template'] = '../../templates/windows-services-report.yml'
+    report_job['parameters']['reportPoolName'] = report_pool
+    report_job['parameters']['reportAgentName'] = report_agent
     step = job['strategy']['rolling']['deploy']['steps'][-1]
     step['template'] = '../../' + step['template']
     params = step['parameters']
@@ -218,7 +224,8 @@ def package(root, profile):
                 files[f'pipelines/{source.stem}/file-delivery.yml'] = entry_bytes(entry, profile)
             if 'windowsServices' in config:
                 environments = [name for group in config['environments'].values() for name in group]
-                services = service_entry(root, config['windowsServices'], environments)
+                services = service_entry(root, config['windowsServices'], environments,
+                                         config['poolName'], config['agentName'])
                 files[f'pipelines/{source.stem}/windows-services.yml'] = entry_bytes(services, profile)
         except (ValueError, yaml.YAMLError) as exc:
             raise ValueError(f'{source}: {exc}') from exc

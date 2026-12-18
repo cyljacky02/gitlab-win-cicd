@@ -10,21 +10,25 @@ param(
     [Parameter(Mandatory)][string]$ReportDirectory
 )
 $ErrorActionPreference = 'Stop'
+$startedUtc = [DateTime]::UtcNow
+$runTimer = [Diagnostics.Stopwatch]::StartNew()
 $readOnly = $Mode -eq '僅檢查服務狀態'
 $stopPhase = !$readOnly -and $Mode -ne '確保服務全部啟動'
 if ($stopPhase -and !$Confirmed) { throw '請先確認服務中斷風險。' }
 $ordered = @($Names.Split(',') | ForEach-Object { $_.Trim() })
 $services = @{}
 $rows = @{}
+$order = 0
 foreach ($name in $ordered) {
     if ($name -notmatch '^[\p{L}\p{N}_][\p{L}\p{N}_. $()@-]{0,255}$' -or $name.Contains('$(')) {
         throw '請使用完整服務名稱，以半形逗號分隔。不可有空項、變數或萬用字元。'
     }
     if ($rows.ContainsKey($name)) { throw "服務名稱重複 $name" }
     $rows[$name] = [pscustomobject]@{
-        HostName=$env:COMPUTERNAME; Run=$env:BUILD_BUILDID; Mode=$Mode; Name=$name
-        Initial='Unknown'; Target='Running'; Final='Unknown'; Actions=''; Result='Pending'; Detail=''; Recovery=''
+        HostName=$env:COMPUTERNAME; Run=$env:BUILD_BUILDID; Mode=$Mode; Name=$name; Order=($order + 1)
+        Initial='Unknown'; Target='Running'; Final='Unknown'; Actions=''; DurationSeconds=0; Result='Pending'; Detail=''; Recovery=''
     }
+    $order++
 }
 $null = [IO.Directory]::CreateDirectory($ReportDirectory)
 $timeout = [TimeSpan]::FromSeconds($TimeoutSeconds)
@@ -86,6 +90,7 @@ function Set-ServiceState($row, $service, $target) {
             if ($service.Status -ne 'Running') { throw '觀察期間服務停止。' }
         }
     }
+    $row.DurationSeconds = [math]::Round(([double]$row.DurationSeconds) + $timer.Elapsed.TotalSeconds, 1)
     Write-Host "[$($row.Name)] $target ($($timer.Elapsed.TotalSeconds.ToString('0.0'))s)"
 }
 
@@ -156,8 +161,23 @@ try {
         Write-Host "[$($row.Result)] $name $($row.Initial) → $($row.Final) $($row.Detail) $($row.Recovery)"
         $row
     }
-    $report | Export-Csv (Join-Path $ReportDirectory 'service-report.csv') -Encoding UTF8 -NoTypeInformation
-    ConvertTo-Json -InputObject @($report) | Set-Content (Join-Path $ReportDirectory 'service-report.json') -Encoding UTF8
-    $report | Group-Object Result | ForEach-Object { Write-Host "$($_.Name) $($_.Count)" }
+    $finishedUtc = [DateTime]::UtcNow
+    $reportRows = @($report)
+    $metadata = [pscustomobject]@{
+        SchemaVersion = 1
+        HostName = $env:COMPUTERNAME
+        EnvironmentName = $env:ENVIRONMENT_NAME
+        ResourceName = $env:ENVIRONMENT_RESOURCENAME
+        Run = $env:BUILD_BUILDID
+        BuildNumber = $env:BUILD_BUILDNUMBER
+        Mode = $Mode
+        StartedUtc = $startedUtc.ToString('o')
+        FinishedUtc = $finishedUtc.ToString('o')
+        DurationSeconds = [math]::Round($runTimer.Elapsed.TotalSeconds, 1)
+    }
+    $document = [pscustomobject]@{ SchemaVersion = 1; Metadata = $metadata; Services = $reportRows }
+    $reportRows | Export-Csv (Join-Path $ReportDirectory 'service-report.csv') -Encoding UTF8 -NoTypeInformation
+    $document | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $ReportDirectory 'service-report.json') -Encoding UTF8
+    $reportRows | Group-Object Result | ForEach-Object { Write-Host "$($_.Name) $($_.Count)" }
 }
 if ($rows.Values.Result -contains 'Failed') { throw '服務檢查失敗，請查看各服務狀態。' }

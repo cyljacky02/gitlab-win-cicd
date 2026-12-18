@@ -23,6 +23,14 @@ parameters:
     type: string
     default: '1'
     values: ['1', '2', '3', '5', '7', '100%']
+  - name: reportPoolName
+    displayName: 報告彙整 Agent Pool
+    type: string
+    default: Default
+  - name: reportAgentName
+    displayName: 報告彙整 Agent 名稱（不指定請填 -）
+    type: string
+    default: '-'
   - name: operation
     displayName: 操作模式
     type: string
@@ -90,3 +98,12 @@ jobs:
                 missingPolicy: ${{ parameters.missingPolicy }}
                 waitSeconds: ${{ parameters.waitSeconds }}
                 stableSeconds: ${{ parameters.stableSeconds }}
+  - template: templates/windows-services-report.yml
+    parameters:
+      reportPoolName: ${{ parameters.reportPoolName }}
+      reportAgentName: ${{ parameters.reportAgentName }}
+      environmentName: ${{ parameters.environmentName }}
+      targetMode: ${{ parameters.targetMode }}
+      vmName: ${{ parameters.vmName }}
+      tags: ${{ parameters.tags }}
+      operation: ${{ parameters.operation }}

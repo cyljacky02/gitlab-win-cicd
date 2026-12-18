@@ -41,8 +41,9 @@ function Test-ServiceSequence($list, $operation, $expected, $shouldFail=$false, 
         if (Test-Path $folder) {
             $data = Get-Content (Join-Path $folder 'service-report.json') -Raw | ConvertFrom-Json
             $csv = Import-Csv (Join-Path $folder 'service-report.csv')
-            if (@($csv).Count -ne $list.Split(',').Count -or @($data).Count -ne @($csv).Count) { throw 'Report mismatch' }
-            if ($list -eq 'Slow,C' -and !($data[1].Recovery)) { throw 'Missing recovery note' }
+            $serviceRows = @($data.Services)
+            if ($serviceRows.Count -ne $list.Split(',').Count -or @($csv).Count -ne $serviceRows.Count) { throw 'Report mismatch' }
+            if ($list -eq 'Slow,C' -and !($serviceRows[1].Recovery)) { throw 'Missing recovery note' }
         } elseif ($events.Count -or !$shouldFail) { throw 'Missing report' }
     } finally { if (Test-Path $folder) { Remove-Item -LiteralPath $folder -Recurse } }
 }
